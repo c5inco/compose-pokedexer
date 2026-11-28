@@ -9,8 +9,9 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import des.c5inco.pokedexer.LocalAppImageLoader
 import des.c5inco.pokedexer.data.pokemon.placeholderPokemonImage
+
+private const val IMAGE_CROSSFADE_DURATION_MILLIS = 300
 
 @Composable
 fun PokemonImage(
@@ -23,8 +24,11 @@ fun PokemonImage(
     val imageModel = rememberArtworkModel(image)
 
     AsyncImage(
-        model = ImageRequest.Builder(context).data(imageModel).crossfade(300).build(),
-        imageLoader = LocalAppImageLoader.current,
+        model =
+            ImageRequest.Builder(context)
+                .data(imageModel)
+                .crossfade(IMAGE_CROSSFADE_DURATION_MILLIS)
+                .build(),
         placeholder =
             if (LocalInspectionMode.current) {
                 painterResource(id = placeholderPokemonImage(image))

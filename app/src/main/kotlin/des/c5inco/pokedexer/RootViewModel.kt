@@ -2,17 +2,16 @@ package des.c5inco.pokedexer
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.apollographql.apollo.exception.ApolloException
 import des.c5inco.pokedexer.shared.data.abilities.AbilitiesRepository
 import des.c5inco.pokedexer.shared.data.items.ItemsRepository
-import des.c5inco.pokedexer.shared.data.moves.MovesRepository
-import des.c5inco.pokedexer.shared.data.pokemon.PokemonRepository
+import des.c5inco.pokedexer.shared.data.pokemon.GenerationLoader
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.launch
 
 @Inject
 class RootViewModel(
-    private val pokemonRepository: PokemonRepository,
-    private val movesRepository: MovesRepository,
+    private val generationLoader: GenerationLoader,
     private val itemsRepository: ItemsRepository,
     private val abilitiesRepository: AbilitiesRepository,
 ) : ViewModel() {
@@ -20,10 +19,17 @@ class RootViewModel(
         viewModelScope.launch {
             println("Populating databases...")
 
-            launch { pokemonRepository.updatePokemon() }
-            launch { movesRepository.updateMoves() }
-            launch { itemsRepository.updateItems() }
+            generationLoader.start()
+            launch { runDataUpdateSafely("items") { itemsRepository.updateItems() } }
             launch { abilitiesRepository.updateAbilities() }
         }
+    }
+}
+
+internal suspend fun runDataUpdateSafely(name: String, update: suspend () -> Unit) {
+    try {
+        update()
+    } catch (exception: ApolloException) {
+        println("Failed to update $name: ${exception.message}")
     }
 }

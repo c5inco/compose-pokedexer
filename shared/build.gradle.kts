@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.konan.target.HostManager
+
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.androidKotlinMultiplatformLibrary)
@@ -11,8 +13,9 @@ plugins {
 kotlin {
     androidLibrary {
         namespace = "des.c5inco.pokedexer.shared"
-        compileSdk = 36
+        compileSdk = 37
         minSdk = 28
+        withHostTestBuilder {}
 
         compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
     }
@@ -29,10 +32,12 @@ kotlin {
         }
     }
 
-    listOf(iosX64(), iosArm64(), iosSimulatorArm64()).forEach {
-        it.binaries.framework {
-            baseName = "Shared"
-            isStatic = true
+    if (HostManager.hostIsMac) {
+        listOf(iosX64(), iosArm64(), iosSimulatorArm64()).forEach {
+            it.binaries.framework {
+                baseName = "Shared"
+                isStatic = true
+            }
         }
     }
 
@@ -40,6 +45,7 @@ kotlin {
         commonMain.dependencies {
             // Room KMP
             implementation(libs.room.runtime)
+            implementation(libs.sqlite.core)
 
             // Apollo GraphQL
             implementation(libs.apollo.runtime)
@@ -59,12 +65,19 @@ kotlin {
             implementation(libs.kotlinx.coroutines.android)
         }
 
-        iosMain.dependencies {
-            // iOS uses bundled SQLite driver
-            implementation(libs.sqlite.bundled)
+        if (HostManager.hostIsMac) {
+            iosMain.dependencies {
+                // iOS uses bundled SQLite driver
+                implementation(libs.sqlite.bundled)
+            }
         }
 
-        commonTest.dependencies { implementation(libs.kotlin.test) }
+        commonTest.dependencies {
+            implementation(libs.apollo.testing.support)
+            implementation(libs.kotlin.test)
+            implementation(libs.room.runtime)
+            implementation(libs.sqlite.core)
+        }
     }
 }
 
@@ -82,9 +95,11 @@ apollo {
 // KSP for Room compiler - must be added for each target
 dependencies {
     add("kspAndroid", libs.room.compiler)
-    add("kspIosSimulatorArm64", libs.room.compiler)
-    add("kspIosX64", libs.room.compiler)
-    add("kspIosArm64", libs.room.compiler)
+    if (HostManager.hostIsMac) {
+        add("kspIosSimulatorArm64", libs.room.compiler)
+        add("kspIosX64", libs.room.compiler)
+        add("kspIosArm64", libs.room.compiler)
+    }
 }
 
 // TODO: Remove this workaround when Room KMP stabilizes expect/actual support

@@ -5,21 +5,27 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.Scaffold
@@ -44,64 +50,74 @@ import des.c5inco.pokedexer.ui.common.LoadingIndicator
 import des.c5inco.pokedexer.ui.theme.AppTheme
 
 @Composable
-fun ItemsScreenRoute(viewModel: ItemsViewModel) {
+fun ItemsScreenRoute(viewModel: ItemsViewModel, onBackClick: () -> Unit = {}) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    ItemsScreen(state = state)
+    ItemsScreen(state = state, onBackClick = onBackClick)
 }
 
 @Composable
-fun ItemsScreen(state: ItemsListUiState) {
+fun ItemsScreen(state: ItemsListUiState, onBackClick: () -> Unit = {}) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
         topBar = {
             MediumTopAppBar(
                 title = { Text(stringResource(R.string.itemsLabel)) },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription =
+                                stringResource(R.string.backActionContentDescription),
+                        )
+                    }
+                },
                 scrollBehavior = scrollBehavior,
             )
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
     ) { innerPadding ->
-        Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
-                AnimatedContent(
-                    targetState = state,
-                    transitionSpec = {
-                        fadeIn().togetherWith(fadeOut()).using(SizeTransform(clip = false))
-                    },
-                    label = "itemsListContentTransition",
-                ) { targetState ->
-                    when (val s = targetState) {
-                        is ItemsListUiState.Ready -> {
-                            LazyColumn(
-                                contentPadding =
-                                    PaddingValues(
-                                        top = innerPadding.calculateTopPadding(),
-                                        bottom = innerPadding.calculateBottomPadding(),
-                                    ),
-                                content = {
-                                    itemsIndexed(s.items) { index, item ->
-                                        ItemCard(
-                                            item = item,
-                                            containerColor =
-                                                if (index % 2 == 0) {
-                                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                                } else {
-                                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                                },
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                    }
-                                },
-                                modifier =
-                                    Modifier.padding(horizontal = 16.dp).testTag("ItemsLazyColumn"),
-                            )
-                        }
-
-                        is ItemsListUiState.Loading -> {
-                            LoadingIndicator()
-                        }
+        Column(Modifier.padding(top = innerPadding.calculateTopPadding()).fillMaxSize()) {
+            AnimatedContent(
+                targetState = state,
+                transitionSpec = {
+                    fadeIn().togetherWith(fadeOut()).using(SizeTransform(clip = false))
+                },
+                label = "itemsListContentTransition",
+            ) { targetState ->
+                when (val s = targetState) {
+                    is ItemsListUiState.Ready -> {
+                        LazyColumn(
+                            contentPadding =
+                                PaddingValues(
+                                    top = 12.dp,
+                                    bottom =
+                                        12.dp +
+                                            WindowInsets.navigationBars
+                                                .asPaddingValues()
+                                                .calculateBottomPadding(),
+                                ),
+                            content = {
+                                itemsIndexed(s.items) { index, item ->
+                                    ItemCard(
+                                        item = item,
+                                        containerColor =
+                                            if (index % 2 == 0) {
+                                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainerLow
+                                            },
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                            },
+                            modifier =
+                                Modifier.padding(horizontal = 16.dp).testTag("ItemsLazyColumn"),
+                        )
+                    }
+                    is ItemsListUiState.Loading -> {
+                        LoadingIndicator()
                     }
                 }
             }

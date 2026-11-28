@@ -10,7 +10,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import coil.ImageLoader
 import coil.decode.ImageDecoderDecoder
-import com.apollographql.apollo3.ApolloClient
+import com.apollographql.apollo.ApolloClient
 import des.c5inco.pokedexer.RootViewModel
 import des.c5inco.pokedexer.shared.data.PokemonDatabase
 import des.c5inco.pokedexer.shared.data.abilities.AbilitiesDao
@@ -23,6 +23,7 @@ import des.c5inco.pokedexer.shared.data.items.ItemsRepositoryImpl
 import des.c5inco.pokedexer.shared.data.moves.MovesDao
 import des.c5inco.pokedexer.shared.data.moves.MovesRepository
 import des.c5inco.pokedexer.shared.data.moves.RemoteMovesRepository
+import des.c5inco.pokedexer.shared.data.pokemon.GenerationLoader
 import des.c5inco.pokedexer.shared.data.pokemon.PokemonDao
 import des.c5inco.pokedexer.shared.data.pokemon.PokemonRepository
 import des.c5inco.pokedexer.shared.data.pokemon.RemotePokemonRepository
@@ -44,10 +45,9 @@ private const val USER_PREFERENCES = "user_preferences"
 /** Scope annotation for application-level singletons. */
 @dev.zacsweers.metro.Scope annotation class AppScope
 
-/** Interface containing all provider methods for third-party dependencies. */
+/** Database and DAO providers from the shared module. */
 @ContributesTo(AppScope::class)
-interface ApplicationModule {
-    // Database (from shared module)
+interface DatabaseModule {
     @Provides
     @SingleIn(AppScope::class)
     fun provideDatabase(context: Context): PokemonDatabase {
@@ -75,29 +75,55 @@ interface ApplicationModule {
     fun provideAbilitiesDao(database: PokemonDatabase): AbilitiesDao {
         return database.abilitiesDao()
     }
+}
 
-    // Network
+/** Network providers. */
+@ContributesTo(AppScope::class)
+interface NetworkModule {
     @Provides
     @SingleIn(AppScope::class)
     fun provideApolloClient(): ApolloClient {
-        return ApolloClient.Builder().serverUrl("https://beta.pokeapi.co/graphql/v1beta").build()
+        return ApolloClient.Builder().serverUrl("https://graphql.pokeapi.co/v1beta2").build()
     }
+}
 
-    // Repositories (from shared module - manually wired since we don't use @ContributesBinding in
-    // shared)
+/** Application coroutine scope provider. */
+@ContributesTo(AppScope::class)
+interface CoroutineModule {
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideApplicationScope(): CoroutineScope {
+        return CoroutineScope(Dispatchers.IO + SupervisorJob())
+    }
+}
+
+/** Repository providers manually wired from the shared module. */
+@ContributesTo(AppScope::class)
+interface RepositoryModule {
     @Provides
     @SingleIn(AppScope::class)
     fun providePokemonRepository(
         pokemonDao: PokemonDao,
-        apolloClient: ApolloClient,
+        generationLoader: GenerationLoader,
     ): PokemonRepository {
-        return RemotePokemonRepository(pokemonDao, apolloClient)
+        return RemotePokemonRepository(pokemonDao, generationLoader)
     }
 
     @Provides
     @SingleIn(AppScope::class)
     fun provideMovesRepository(movesDao: MovesDao, apolloClient: ApolloClient): MovesRepository {
         return RemoteMovesRepository(movesDao, apolloClient)
+    }
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideGenerationLoader(
+        pokemonDao: PokemonDao,
+        apolloClient: ApolloClient,
+        movesRepository: MovesRepository,
+        applicationScope: CoroutineScope,
+    ): GenerationLoader {
+        return GenerationLoader(pokemonDao, apolloClient, movesRepository, applicationScope)
     }
 
     @Provides
@@ -114,8 +140,11 @@ interface ApplicationModule {
     ): AbilitiesRepository {
         return AbilitiesRepositoryImpl(abilitiesDao, apolloClient)
     }
+}
 
-    // DataStore
+/** Preferences DataStore provider. */
+@ContributesTo(AppScope::class)
+interface DataStoreModule {
     @Provides
     @SingleIn(AppScope::class)
     fun providePreferencesDataStore(context: Context): DataStore<Preferences> {
@@ -127,11 +156,14 @@ interface ApplicationModule {
             produceFile = { context.preferencesDataStoreFile(USER_PREFERENCES) },
         )
     }
+}
 
-    // Image Loading
+/** Image loading provider. */
+@ContributesTo(AppScope::class)
+interface ImageLoaderModule {
     @Provides
     @SingleIn(AppScope::class)
-    fun provideImageLoader(context: Context): ImageLoader {
+    fun provideGifImageLoader(context: Context): ImageLoader {
         return ImageLoader.Builder(context)
             .components { add(ImageDecoderDecoder.Factory()) }
             .build()
@@ -153,7 +185,7 @@ interface ApplicationGraph {
     val pokemonDetailsViewModelFactory: PokemonDetailsViewModel.PokemonDetailsViewModelFactory
 
     // Image loading
-    val imageLoader: ImageLoader
+    val gifImageLoader: ImageLoader
 
     /** Factory to create the ApplicationGraph with external dependencies. */
     @DependencyGraph.Factory

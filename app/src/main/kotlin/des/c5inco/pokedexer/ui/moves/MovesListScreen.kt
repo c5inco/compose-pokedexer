@@ -9,15 +9,21 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -50,14 +56,17 @@ import des.c5inco.pokedexer.ui.theme.AppTheme
 import des.c5inco.pokedexer.ui.theme.PokemonTypesTheme
 
 @Composable
-fun MovesListScreenRoute(viewModel: MovesListViewModel) {
+fun MovesListScreenRoute(viewModel: MovesListViewModel, onBackClick: () -> Unit = {}) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    MovesListScreen(state = state)
+    MovesListScreen(state = state, onBackClick = onBackClick)
 }
 
 @Composable
-fun MovesListScreen(state: MovesListUiState = MovesListUiState.Loading) {
+fun MovesListScreen(
+    state: MovesListUiState = MovesListUiState.Loading,
+    onBackClick: () -> Unit = {},
+) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
@@ -65,27 +74,33 @@ fun MovesListScreen(state: MovesListUiState = MovesListUiState.Loading) {
         topBar = {
             MediumTopAppBar(
                 title = { Text(stringResource(R.string.movesLabel)) },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription =
+                                stringResource(R.string.backActionContentDescription),
+                        )
+                    }
+                },
                 scrollBehavior = scrollBehavior,
             )
         },
     ) { innerPadding ->
-        Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
-                AnimatedContent(
-                    targetState = state,
-                    transitionSpec = {
-                        fadeIn().togetherWith(fadeOut()).using(SizeTransform(clip = false))
-                    },
-                    label = "movesListContentTransition",
-                ) { targetState ->
-                    when (val s = targetState) {
-                        is MovesListUiState.Ready -> {
-                            MovesList(moves = s.moves, contentPadding = innerPadding)
-                        }
-
-                        is MovesListUiState.Loading -> {
-                            LoadingIndicator()
-                        }
+        Column(Modifier.padding(top = innerPadding.calculateTopPadding()).fillMaxSize()) {
+            AnimatedContent(
+                targetState = state,
+                transitionSpec = {
+                    fadeIn().togetherWith(fadeOut()).using(SizeTransform(clip = false))
+                },
+                label = "movesListContentTransition",
+            ) { targetState ->
+                when (val s = targetState) {
+                    is MovesListUiState.Ready -> {
+                        MovesList(moves = s.moves)
+                    }
+                    is MovesListUiState.Loading -> {
+                        LoadingIndicator()
                     }
                 }
             }
@@ -94,18 +109,10 @@ fun MovesListScreen(state: MovesListUiState = MovesListUiState.Loading) {
 }
 
 @Composable
-private fun MovesList(
-    modifier: Modifier = Modifier,
-    moves: List<Move> = SampleMoves,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-) {
+private fun MovesList(modifier: Modifier = Modifier, moves: List<Move> = SampleMoves) {
     LazyColumn(
         modifier = modifier.padding(horizontal = 16.dp).testTag("MovesLazyColumn"),
-        contentPadding =
-            PaddingValues(
-                top = contentPadding.calculateTopPadding(),
-                bottom = contentPadding.calculateBottomPadding(),
-            ),
+        contentPadding = WindowInsets.navigationBars.asPaddingValues(),
     ) {
         stickyHeader {
             val textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
