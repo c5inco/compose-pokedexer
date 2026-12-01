@@ -325,26 +325,41 @@ private fun PokemonList(
                 }
             } else {
                 itemsIndexed(items = state.pokemon, key = { _, p -> p.id }) { idx, p ->
-                    AnimatedVisibility(
-                        visibleState = state.listLoadedState,
-                        enter =
-                            slideInVertically(
-                                animationSpec =
-                                    tween(durationMillis = 500, delayMillis = idx / 2 * 120),
-                                initialOffsetY = { it / 2 },
-                            ) +
-                                fadeIn(
-                                    animationSpec =
-                                        tween(durationMillis = 400, delayMillis = idx / 2 * 150)
-                                ),
-                        exit = ExitTransition.None,
-                        label = "pokemonCardTransition",
-                    ) {
+                    val skipEntranceAnimation =
+                        remember(p.id, state.listLoadedState) {
+                            state.listLoadedState.isIdle && state.listLoadedState.currentState
+                        }
+                    if (skipEntranceAnimation) {
                         PokedexCard(
                             pokemon = p,
                             isFavorite = state.favoriteIds.contains(p.id),
                             onPokemonSelected = onPokemonSelected,
                         )
+                    } else {
+                        AnimatedVisibility(
+                            visibleState = state.listLoadedState,
+                            enter =
+                                slideInVertically(
+                                    animationSpec =
+                                        tween(durationMillis = 500, delayMillis = idx / 2 * 120),
+                                    initialOffsetY = { it / 2 },
+                                ) +
+                                    fadeIn(
+                                        animationSpec =
+                                            tween(
+                                                durationMillis = 400,
+                                                delayMillis = idx / 2 * 150,
+                                            )
+                                    ),
+                            exit = ExitTransition.None,
+                            label = "pokemonCardTransition",
+                        ) {
+                            PokedexCard(
+                                pokemon = p,
+                                isFavorite = state.favoriteIds.contains(p.id),
+                                onPokemonSelected = onPokemonSelected,
+                            )
+                        }
                     }
                 }
             }

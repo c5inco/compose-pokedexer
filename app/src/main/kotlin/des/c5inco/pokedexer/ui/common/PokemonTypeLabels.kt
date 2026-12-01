@@ -1,21 +1,29 @@
 package des.c5inco.pokedexer.ui.common
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewLightDark
@@ -26,8 +34,10 @@ import androidx.compose.ui.unit.sp
 import des.c5inco.pokedexer.R
 import des.c5inco.pokedexer.shared.model.Type
 import des.c5inco.pokedexer.ui.theme.AppTheme
+import des.c5inco.pokedexer.ui.theme.PokemonTypeColorScheme
 import des.c5inco.pokedexer.ui.theme.PokemonTypesTheme
 import des.c5inco.pokedexer.ui.theme.SuperEllipse
+import des.c5inco.pokedexer.ui.theme.resolvePokemonTypeColorSchemeForTypeName
 
 private const val UNCOLORED_LABEL_BACKGROUND = 0x38FFFFFF
 private val TypeIcons =
@@ -52,6 +62,7 @@ private val TypeIcons =
         Type.Fairy to R.drawable.ic_type_fairy,
     )
 
+@Immutable
 data class TypeLabelMetrics(
     val cornerRadius: Dp,
     val fontSize: TextUnit,
@@ -60,6 +71,8 @@ data class TypeLabelMetrics(
     val horizontalPadding: Dp,
     val elementSpacing: Dp,
 ) {
+    val shape: RoundedCornerShape = RoundedCornerShape(cornerRadius)
+
     companion object {
         val SMALL =
             TypeLabelMetrics(
@@ -96,11 +109,15 @@ fun PokemonTypeLabels(
     types: List<String>,
     metrics: TypeLabelMetrics = TypeLabelMetrics.MEDIUM,
 ) {
-    PokemonTypesTheme(types = listOf(types[0])) {
-        types.forEach {
-            TypeLabel(modifier = modifier, text = it, metrics = metrics)
-            Spacer(modifier = Modifier.size(metrics.elementSpacing))
+    val isDark = isSystemInDarkTheme()
+    val firstType = types.firstOrNull()
+    val typeColors =
+        remember(firstType, isDark) {
+            firstType?.let { resolvePokemonTypeColorSchemeForTypeName(it, useDarkTheme = isDark) }
         }
+    types.forEach {
+        TypeLabel(modifier = modifier, text = it, metrics = metrics, colorScheme = typeColors)
+        Spacer(modifier = Modifier.size(metrics.elementSpacing))
     }
 }
 
@@ -110,20 +127,34 @@ fun TypeLabel(
     text: String,
     colored: Boolean = false,
     metrics: TypeLabelMetrics = TypeLabelMetrics.MEDIUM,
+    colorScheme: PokemonTypeColorScheme? = null,
 ) {
-    Surface(
-        modifier = modifier,
-        color =
-            if (colored) PokemonTypesTheme.colorScheme.surface
-            else Color(UNCOLORED_LABEL_BACKGROUND),
-        contentColor = PokemonTypesTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(metrics.cornerRadius),
+    val resolvedScheme = colorScheme ?: PokemonTypesTheme.colorScheme
+    val resolvedContainerColor =
+        if (colored) resolvedScheme.surface else Color(UNCOLORED_LABEL_BACKGROUND)
+    val baseTextStyle = LocalTextStyle.current
+    val labelTextStyle =
+        remember(baseTextStyle, metrics, resolvedScheme.onSurface) {
+            baseTextStyle.merge(
+                TextStyle(
+                    color = resolvedScheme.onSurface,
+                    fontSize = metrics.fontSize,
+                    fontWeight = metrics.fontWeight,
+                    textAlign = TextAlign.Center,
+                )
+            )
+        }
+
+    Box(
+        modifier =
+            modifier
+                .clip(metrics.shape)
+                .background(color = resolvedContainerColor, shape = metrics.shape),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
+        BasicText(
             text = text,
-            fontSize = metrics.fontSize,
-            fontWeight = metrics.fontWeight,
-            textAlign = TextAlign.Center,
+            style = labelTextStyle,
             modifier =
                 Modifier.padding(
                     start = metrics.horizontalPadding,

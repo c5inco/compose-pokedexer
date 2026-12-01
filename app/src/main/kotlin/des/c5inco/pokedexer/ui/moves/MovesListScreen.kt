@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
@@ -34,12 +36,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -50,10 +55,22 @@ import des.c5inco.pokedexer.data.moves.SampleMoves
 import des.c5inco.pokedexer.shared.model.Move
 import des.c5inco.pokedexer.ui.common.CategoryIcon
 import des.c5inco.pokedexer.ui.common.LoadingIndicator
+import des.c5inco.pokedexer.ui.common.MoveCategoryPainters
 import des.c5inco.pokedexer.ui.common.TypeLabel
 import des.c5inco.pokedexer.ui.common.TypeLabelMetrics.Companion.MEDIUM
+import des.c5inco.pokedexer.ui.common.formatMoveName
+import des.c5inco.pokedexer.ui.common.formatMoveStat
+import des.c5inco.pokedexer.ui.common.rememberMoveCategoryPainters
 import des.c5inco.pokedexer.ui.theme.AppTheme
-import des.c5inco.pokedexer.ui.theme.PokemonTypesTheme
+import des.c5inco.pokedexer.ui.theme.resolvePokemonTypeColorSchemeForTypeName
+
+private const val MOVE_ROW_CONTENT_TYPE = "move"
+
+private val MoveRowModifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+private val TypeColumnModifier = Modifier.requiredWidth(75.dp)
+private val CategoryColumnModifier = Modifier.requiredWidth(48.dp)
+private val CategoryIconModifier = Modifier.size(24.dp)
+private val StatColumnModifier = Modifier.requiredWidth(40.dp)
 
 @Composable
 fun MovesListScreenRoute(viewModel: MovesListViewModel, onBackClick: () -> Unit = {}) {
@@ -108,8 +125,31 @@ fun MovesListScreen(
     }
 }
 
+@Stable
+private data class MoveRowStyles(
+    val nameStyle: TextStyle,
+    val statStyle: TextStyle,
+    val isDark: Boolean,
+    val categoryPainters: MoveCategoryPainters,
+)
+
 @Composable
 private fun MovesList(modifier: Modifier = Modifier, moves: List<Move> = SampleMoves) {
+    val isDark = isSystemInDarkTheme()
+    val categoryPainters = rememberMoveCategoryPainters()
+    val baseTextStyle = LocalTextStyle.current
+    val contentColor = LocalContentColor.current
+    val rowStyles =
+        remember(baseTextStyle, contentColor, isDark, categoryPainters) {
+            val nameStyle = baseTextStyle.merge(TextStyle(color = contentColor))
+            MoveRowStyles(
+                nameStyle = nameStyle,
+                statStyle = nameStyle.copy(textAlign = TextAlign.End),
+                isDark = isDark,
+                categoryPainters = categoryPainters,
+            )
+        }
+
     LazyColumn(
         modifier = modifier.padding(horizontal = 16.dp).testTag("MovesLazyColumn"),
         contentPadding = WindowInsets.navigationBars.asPaddingValues(),
@@ -131,57 +171,66 @@ private fun MovesList(modifier: Modifier = Modifier, moves: List<Move> = SampleM
                         text = stringResource(R.string.nameTableHeader),
                         modifier = Modifier.weight(1f),
                     )
-                    Box(Modifier.requiredWidth(75.dp), contentAlignment = Alignment.Center) {
+                    Box(TypeColumnModifier, contentAlignment = Alignment.Center) {
                         Text(stringResource(R.string.typeTableHeader))
                     }
-                    Box(Modifier.requiredWidth(48.dp), contentAlignment = Alignment.Center) {
+                    Box(CategoryColumnModifier, contentAlignment = Alignment.Center) {
                         Text(stringResource(R.string.categoryTableHeader))
                     }
                     Text(
                         text = stringResource(R.string.powerTableHeader),
                         textAlign = TextAlign.End,
-                        modifier = Modifier.requiredWidth(40.dp),
+                        modifier = StatColumnModifier,
                     )
                     Text(
                         text = stringResource(R.string.accuracyTableHeader),
                         textAlign = TextAlign.End,
-                        modifier = Modifier.requiredWidth(40.dp),
+                        modifier = StatColumnModifier,
                     )
                 }
             }
         }
-        items(moves) { move ->
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    move.name.split("-").joinToString(" ") { it[0].uppercase() + it.substring(1) },
-                    Modifier.weight(1f),
-                )
-                PokemonTypesTheme(types = listOf(move.type)) {
-                    TypeLabel(
-                        modifier = Modifier.requiredWidth(75.dp),
-                        text = move.type,
-                        colored = true,
-                        metrics = MEDIUM,
-                    )
-                }
-                Box(Modifier.requiredWidth(48.dp), contentAlignment = Alignment.Center) {
-                    CategoryIcon(modifier = Modifier.size(24.dp), move = move)
-                }
-                Text(
-                    "${move.power ?: "—"}",
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.requiredWidth(40.dp),
-                )
-                Text(
-                    text = "${move.accuracy ?: "—"}",
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.requiredWidth(40.dp),
-                )
-            }
+        items(items = moves, key = { it.id }, contentType = { MOVE_ROW_CONTENT_TYPE }) { move ->
+            MoveRow(move = move, styles = rowStyles)
         }
+    }
+}
+
+@Composable
+private fun MoveRow(move: Move, styles: MoveRowStyles) {
+    val formattedName = remember(move.name) { formatMoveName(move.name) }
+    val typeColors =
+        remember(move.type, styles.isDark) {
+            resolvePokemonTypeColorSchemeForTypeName(move.type, useDarkTheme = styles.isDark)
+        }
+
+    Row(modifier = MoveRowModifier, horizontalArrangement = Arrangement.SpaceBetween) {
+        BasicText(text = formattedName, style = styles.nameStyle, modifier = Modifier.weight(1f))
+        TypeLabel(
+            modifier = TypeColumnModifier,
+            text = move.type,
+            colored = true,
+            metrics = MEDIUM,
+            colorScheme = typeColors,
+        )
+        Box(CategoryColumnModifier, contentAlignment = Alignment.Center) {
+            CategoryIcon(
+                modifier = CategoryIconModifier,
+                move = move,
+                painter = styles.categoryPainters.forCategory(move.category),
+                tint = styles.categoryPainters.tintForCategory(move.category),
+            )
+        }
+        BasicText(
+            text = formatMoveStat(move.power),
+            style = styles.statStyle,
+            modifier = StatColumnModifier,
+        )
+        BasicText(
+            text = formatMoveStat(move.accuracy),
+            style = styles.statStyle,
+            modifier = StatColumnModifier,
+        )
     }
 }
 

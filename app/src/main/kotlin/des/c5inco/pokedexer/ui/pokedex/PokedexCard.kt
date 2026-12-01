@@ -47,10 +47,48 @@ import des.c5inco.pokedexer.ui.theme.AppTheme
 import des.c5inco.pokedexer.ui.theme.PokemonTypesTheme
 
 private const val ANALOGOUS_HUE_ANGLE = 18f
-private const val MESH_RESOLUTION = 10
+internal const val POKEDEX_CARD_MESH_RESOLUTION = 4
+private const val MAX_CACHED_CARD_MESHES = 64
+private const val CACHE_LOAD_FACTOR = 0.75f
 private const val DARK_THEME_ID_ALPHA = 0.5f
 private const val LIGHT_THEME_ID_ALPHA = 0.7f
 private const val POKEBALL_ALPHA = 0.25f
+
+private data class PokedexCardMeshKey(
+    val analogousColor: Color,
+    val surfaceColor: Color,
+)
+
+private val pokedexCardMeshCacheLock = Any()
+private val pokedexCardMeshCache =
+    object :
+        LinkedHashMap<PokedexCardMeshKey, List<List<Pair<Offset, Color>>>>(
+            MAX_CACHED_CARD_MESHES,
+            CACHE_LOAD_FACTOR,
+            true,
+        ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<PokedexCardMeshKey, List<List<Pair<Offset, Color>>>>?
+        ): Boolean = size > MAX_CACHED_CARD_MESHES
+    }
+
+internal fun resolvePokedexCardMeshColors(
+    analogousSurfaceColor: Color,
+    pokemonTypeSurfaceColor: Color,
+): List<List<Pair<Offset, Color>>> {
+    val key = PokedexCardMeshKey(analogousSurfaceColor, pokemonTypeSurfaceColor)
+    synchronized(pokedexCardMeshCacheLock) {
+        pokedexCardMeshCache[key]?.let { return it }
+    }
+    val built = buildPokedexCardMeshColors(analogousSurfaceColor, pokemonTypeSurfaceColor)
+    synchronized(pokedexCardMeshCacheLock) {
+        return pokedexCardMeshCache.getOrPut(key) { built }
+    }
+}
+
+internal fun clearPokedexCardMeshCacheForTest() {
+    synchronized(pokedexCardMeshCacheLock) { pokedexCardMeshCache.clear() }
+}
 
 private object PokedexCardMeshCoordinates {
     const val TOP_SECOND_X = 0.24099097f
@@ -123,7 +161,7 @@ fun PokedexCard(
 
         val colors =
             remember(analogousSurfaceColor, pokemonTypeSurfaceColor) {
-                buildPokedexCardMeshColors(
+                resolvePokedexCardMeshColors(
                     analogousSurfaceColor = analogousSurfaceColor,
                     pokemonTypeSurfaceColor = pokemonTypeSurfaceColor,
                 )
@@ -135,8 +173,8 @@ fun PokedexCard(
                     .clip(MaterialTheme.shapes.large)
                     .meshGradient(
                         points = colors,
-                        resolutionX = MESH_RESOLUTION,
-                        resolutionY = MESH_RESOLUTION,
+                        resolutionX = POKEDEX_CARD_MESH_RESOLUTION,
+                        resolutionY = POKEDEX_CARD_MESH_RESOLUTION,
                     ),
             shape = MaterialTheme.shapes.large,
             color = Color.Transparent,
