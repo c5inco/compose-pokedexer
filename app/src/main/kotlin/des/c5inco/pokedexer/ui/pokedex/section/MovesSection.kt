@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -27,14 +28,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import des.c5inco.pokedexer.R
+import des.c5inco.pokedexer.shared.model.Move
 import des.c5inco.pokedexer.ui.common.CategoryIcon
+import des.c5inco.pokedexer.ui.common.MoveCategoryPainters
 import des.c5inco.pokedexer.ui.common.TypeLabel
 import des.c5inco.pokedexer.ui.common.TypeLabelMetrics
+import des.c5inco.pokedexer.ui.common.formatMoveName
+import des.c5inco.pokedexer.ui.common.formatMoveStat
+import des.c5inco.pokedexer.ui.common.rememberMoveCategoryPainters
 import des.c5inco.pokedexer.ui.pokedex.PokemonDetailsMoves
-import des.c5inco.pokedexer.ui.theme.PokemonTypesTheme
+import des.c5inco.pokedexer.ui.theme.PokemonTypeThemeCache
+import des.c5inco.pokedexer.ui.theme.rememberPokemonTypeThemeCache
 
 @Composable
 fun MovesSection(modifier: Modifier = Modifier, moves: List<PokemonDetailsMoves>) {
+    val themeCache = rememberPokemonTypeThemeCache()
+    val categoryPainters = rememberMoveCategoryPainters()
+
     LazyColumn(
         modifier = modifier,
         contentPadding =
@@ -92,42 +102,62 @@ fun MovesSection(modifier: Modifier = Modifier, moves: List<PokemonDetailsMoves>
             }
         }
         items(moves) { (move, targetLevel) ->
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "$targetLevel",
-                    textAlign = TextAlign.End,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.requiredWidth(40.dp).padding(end = 12.dp),
-                )
-                Text(
-                    move.name.split("-").joinToString(" ") { it[0].uppercase() + it.substring(1) },
-                    Modifier.weight(1f),
-                )
-                PokemonTypesTheme(types = listOf(move.type)) {
-                    TypeLabel(
-                        modifier = Modifier.requiredWidth(75.dp),
-                        text = move.type,
-                        colored = true,
-                        metrics = TypeLabelMetrics.MEDIUM,
-                    )
-                }
-                Box(Modifier.requiredWidth(48.dp), contentAlignment = Alignment.Center) {
-                    CategoryIcon(modifier = Modifier.size(24.dp), move = move)
-                }
-                Text(
-                    "${move.power ?: "—"}",
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.requiredWidth(40.dp),
-                )
-                Text(
-                    text = "${move.accuracy ?: "—"}",
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.requiredWidth(40.dp),
-                )
-            }
+            MovesSectionRow(
+                move = move,
+                targetLevel = targetLevel,
+                themeCache = themeCache,
+                categoryPainters = categoryPainters,
+            )
         }
+    }
+}
+
+@Composable
+private fun MovesSectionRow(
+    move: Move,
+    targetLevel: Int,
+    themeCache: PokemonTypeThemeCache,
+    categoryPainters: MoveCategoryPainters,
+) {
+    val formattedName = remember(move.name) { formatMoveName(move.name) }
+    val typeColors =
+        remember(move.type, themeCache) { themeCache.typeColorSchemeFor(move.type) }
+
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = "$targetLevel",
+            textAlign = TextAlign.End,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.requiredWidth(40.dp).padding(end = 12.dp),
+        )
+        Text(text = formattedName, modifier = Modifier.weight(1f))
+        TypeLabel(
+            modifier = Modifier.requiredWidth(75.dp),
+            text = move.type,
+            colored = true,
+            metrics = TypeLabelMetrics.MEDIUM,
+            colorScheme = typeColors,
+        )
+        Box(Modifier.requiredWidth(48.dp), contentAlignment = Alignment.Center) {
+            CategoryIcon(
+                modifier = Modifier.size(24.dp),
+                move = move,
+                painter = categoryPainters.forCategory(move.category),
+                tint = categoryPainters.tintForCategory(move.category),
+            )
+        }
+        Text(
+            text = formatMoveStat(move.power),
+            textAlign = TextAlign.End,
+            modifier = Modifier.requiredWidth(40.dp),
+        )
+        Text(
+            text = formatMoveStat(move.accuracy),
+            textAlign = TextAlign.End,
+            modifier = Modifier.requiredWidth(40.dp),
+        )
     }
 }

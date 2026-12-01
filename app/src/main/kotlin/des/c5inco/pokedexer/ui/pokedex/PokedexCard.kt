@@ -22,7 +22,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,7 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import des.c5inco.pokedexer.data.pokemon.SamplePokemonData
 import des.c5inco.pokedexer.shared.model.Pokemon
+import des.c5inco.pokedexer.shared.model.Type
 import des.c5inco.pokedexer.shared.model.mapTypeToCuratedAnalogousHue
+import des.c5inco.pokedexer.ui.common.PointData
 import des.c5inco.pokedexer.ui.common.Pokeball
 import des.c5inco.pokedexer.ui.common.PokemonImage
 import des.c5inco.pokedexer.ui.common.PokemonTypeLabels
@@ -47,10 +51,44 @@ import des.c5inco.pokedexer.ui.theme.AppTheme
 import des.c5inco.pokedexer.ui.theme.PokemonTypesTheme
 
 private const val ANALOGOUS_HUE_ANGLE = 18f
-private const val MESH_RESOLUTION = 10
+internal const val POKEDEX_CARD_MESH_RESOLUTION = 4
 private const val DARK_THEME_ID_ALPHA = 0.5f
 private const val LIGHT_THEME_ID_ALPHA = 0.7f
 private const val POKEBALL_ALPHA = 0.25f
+
+private data class PokedexCardMeshKey(val surfaceColor: Color, val type: Type?)
+
+@Stable
+internal class PokedexCardMeshCache(
+    private val resolveAnalogousColor: (Color, Type?) -> Color = ::resolveAnalogousCardColor
+) {
+    private val meshes = HashMap<PokedexCardMeshKey, PointData>()
+
+    fun meshFor(pokemonTypeSurfaceColor: Color, type: Type?): PointData =
+        meshes.getOrPut(PokedexCardMeshKey(pokemonTypeSurfaceColor, type)) {
+            buildPokedexCardMeshData(
+                analogousSurfaceColor = resolveAnalogousColor(pokemonTypeSurfaceColor, type),
+                pokemonTypeSurfaceColor = pokemonTypeSurfaceColor,
+            )
+        }
+}
+
+internal val LocalPokedexCardMeshCache = staticCompositionLocalOf<PokedexCardMeshCache?> { null }
+
+private fun resolveAnalogousCardColor(pokemonTypeSurfaceColor: Color, type: Type?): Color {
+    val hueIndex = mapTypeToCuratedAnalogousHue(type)
+    return calculateAnalogousColors(pokemonTypeSurfaceColor, ANALOGOUS_HUE_ANGLE)[hueIndex]
+}
+
+internal fun buildPokedexCardMeshData(
+    analogousSurfaceColor: Color,
+    pokemonTypeSurfaceColor: Color,
+): PointData =
+    PointData(
+        points = buildPokedexCardMeshColors(analogousSurfaceColor, pokemonTypeSurfaceColor),
+        stepsX = POKEDEX_CARD_MESH_RESOLUTION,
+        stepsY = POKEDEX_CARD_MESH_RESOLUTION,
+    )
 
 private object PokedexCardMeshCoordinates {
     const val TOP_SECOND_X = 0.24099097f
@@ -115,29 +153,20 @@ fun PokedexCard(
 ) {
     PokemonTypesTheme(types = pokemon.typeOfPokemon) {
         val pokemonTypeSurfaceColor = PokemonTypesTheme.colorScheme.surface
-        val hueIndex = mapTypeToCuratedAnalogousHue(PokemonTypesTheme.colorScheme.type)
-        val analogousSurfaceColor =
-            remember(pokemonTypeSurfaceColor) {
-                calculateAnalogousColors(pokemonTypeSurfaceColor, ANALOGOUS_HUE_ANGLE)[hueIndex]
-            }
-
-        val colors =
-            remember(analogousSurfaceColor, pokemonTypeSurfaceColor) {
-                buildPokedexCardMeshColors(
-                    analogousSurfaceColor = analogousSurfaceColor,
-                    pokemonTypeSurfaceColor = pokemonTypeSurfaceColor,
-                )
+        val pokemonType = PokemonTypesTheme.colorScheme.type
+        val cardMeshCache = LocalPokedexCardMeshCache.current
+        val cardMesh =
+            remember(pokemonTypeSurfaceColor, pokemonType, cardMeshCache) {
+                cardMeshCache?.meshFor(pokemonTypeSurfaceColor, pokemonType)
+                    ?: buildPokedexCardMeshData(
+                        analogousSurfaceColor =
+                            resolveAnalogousCardColor(pokemonTypeSurfaceColor, pokemonType),
+                        pokemonTypeSurfaceColor = pokemonTypeSurfaceColor,
+                    )
             }
 
         Surface(
-            modifier =
-                modifier
-                    .clip(MaterialTheme.shapes.large)
-                    .meshGradient(
-                        points = colors,
-                        resolutionX = MESH_RESOLUTION,
-                        resolutionY = MESH_RESOLUTION,
-                    ),
+            modifier = modifier.clip(MaterialTheme.shapes.large).meshGradient(pointData = cardMesh),
             shape = MaterialTheme.shapes.large,
             color = Color.Transparent,
             contentColor = PokemonTypesTheme.colorScheme.onSurface,
