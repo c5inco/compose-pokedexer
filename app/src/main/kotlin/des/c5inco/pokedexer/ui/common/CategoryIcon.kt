@@ -14,6 +14,7 @@ import des.c5inco.pokedexer.R
 import des.c5inco.pokedexer.model.categoryIcon
 import des.c5inco.pokedexer.shared.model.Move
 import des.c5inco.pokedexer.shared.model.MoveCategory
+import des.c5inco.pokedexer.ui.theme.LocalPokemonTypeThemeCache
 import des.c5inco.pokedexer.ui.theme.resolveMoveCategoryColorScheme
 
 private const val ICON_ROTATION_X = 40f
@@ -52,7 +53,7 @@ class MoveCategoryPainters(
 
 @Composable
 fun rememberMoveCategoryPainters(): MoveCategoryPainters {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalPokemonTypeThemeCache.current?.isDark ?: isSystemInDarkTheme()
     val physical = painterResource(id = R.drawable.ic_move_physical)
     val special = painterResource(id = R.drawable.ic_move_special)
     val status = painterResource(id = R.drawable.ic_move_status)
@@ -79,9 +80,10 @@ fun CategoryIcon(
         if (tint != Color.Unspecified) {
             tint
         } else {
+            val isDark = LocalPokemonTypeThemeCache.current?.isDark ?: isSystemInDarkTheme()
             resolveMoveCategoryColorScheme(
                     category = resolveMoveCategory(move.category),
-                    isDark = isSystemInDarkTheme(),
+                    isDark = isDark,
                 )
                 .primary
         }

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +59,7 @@ import des.c5inco.pokedexer.shared.model.Type
 import des.c5inco.pokedexer.ui.common.LoadingIndicator
 import des.c5inco.pokedexer.ui.common.Pokeball
 import des.c5inco.pokedexer.ui.theme.AppTheme
+import des.c5inco.pokedexer.ui.theme.LocalPokemonTypeThemeCache
 
 private const val SELECTED_POKEMON_SCROLL_OFFSET = -100
 
@@ -274,97 +277,118 @@ private fun PokemonList(
     state: PokemonListState,
     onPokemonSelected: (Pokemon) -> Unit = {},
 ) {
+    val isDark = LocalPokemonTypeThemeCache.current?.isDark ?: isSystemInDarkTheme()
+    val cardMeshCache = remember(isDark) { PokedexCardMeshCache() }
     val bottomContentPadding =
         96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    LazyVerticalGrid(
-        modifier = modifier.testTag("PokedexLazyGrid"),
-        columns = GridCells.Fixed(2),
-        state = listState,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding =
-            PaddingValues(top = 12.dp, start = 16.dp, end = 16.dp, bottom = bottomContentPadding),
-        content = {
-            if (state.pokemon.isEmpty()) {
-                item(span = { GridItemSpan(2) }) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Bottom,
-                        modifier = Modifier.fillMaxWidth().height(200.dp),
-                    ) {
-                        Text(
-                            text = "No Pokemon match the following:",
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Spacer(Modifier.height(16.dp))
+    CompositionLocalProvider(LocalPokedexCardMeshCache provides cardMeshCache) {
+        LazyVerticalGrid(
+            modifier = modifier.testTag("PokedexLazyGrid"),
+            columns = GridCells.Fixed(2),
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding =
+                PaddingValues(
+                    top = 12.dp,
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = bottomContentPadding,
+                ),
+            content = {
+                if (state.pokemon.isEmpty()) {
+                    item(span = { GridItemSpan(2) }) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.Bottom,
+                            modifier = Modifier.fillMaxWidth().height(200.dp),
                         ) {
-                            if (state.showFavorites) {
-                                Text(
-                                    text = "Favorites",
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                            }
-                            if (state.generationFilter != null) {
-                                Text(
-                                    text = "Gen ${state.generationFilter.romanNumeral}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                            }
-                            if (state.typeFilter != null) {
-                                Text(
-                                    text = "Type: ${state.typeFilter}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
+                            Text(
+                                text = "No Pokemon match the following:",
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (state.showFavorites) {
+                                    Text(
+                                        text = "Favorites",
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                }
+                                if (state.generationFilter != null) {
+                                    Text(
+                                        text = "Gen ${state.generationFilter.romanNumeral}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                }
+                                if (state.typeFilter != null) {
+                                    Text(
+                                        text = "Type: ${state.typeFilter}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                }
                             }
                         }
                     }
-                }
-            } else {
-                itemsIndexed(items = state.pokemon, key = { _, p -> p.id }) { idx, p ->
-                    val skipEntranceAnimation =
-                        remember(p.id, state.listLoadedState) {
-                            state.listLoadedState.isIdle && state.listLoadedState.currentState
-                        }
-                    if (skipEntranceAnimation) {
-                        PokedexCard(
+                } else {
+                    itemsIndexed(items = state.pokemon, key = { _, p -> p.id }) { idx, p ->
+                        PokedexCardItem(
+                            index = idx,
                             pokemon = p,
                             isFavorite = state.favoriteIds.contains(p.id),
+                            listLoadedState = state.listLoadedState,
                             onPokemonSelected = onPokemonSelected,
                         )
-                    } else {
-                        AnimatedVisibility(
-                            visibleState = state.listLoadedState,
-                            enter =
-                                slideInVertically(
-                                    animationSpec =
-                                        tween(durationMillis = 500, delayMillis = idx / 2 * 120),
-                                    initialOffsetY = { it / 2 },
-                                ) +
-                                    fadeIn(
-                                        animationSpec =
-                                            tween(
-                                                durationMillis = 400,
-                                                delayMillis = idx / 2 * 150,
-                                            )
-                                    ),
-                            exit = ExitTransition.None,
-                            label = "pokemonCardTransition",
-                        ) {
-                            PokedexCard(
-                                pokemon = p,
-                                isFavorite = state.favoriteIds.contains(p.id),
-                                onPokemonSelected = onPokemonSelected,
-                            )
-                        }
                     }
                 }
-            }
-        },
-    )
+            },
+        )
+    }
+}
+
+@Composable
+private fun PokedexCardItem(
+    index: Int,
+    pokemon: Pokemon,
+    isFavorite: Boolean,
+    listLoadedState: MutableTransitionState<Boolean>,
+    onPokemonSelected: (Pokemon) -> Unit,
+) {
+    val skipEntranceAnimation =
+        remember(pokemon.id, listLoadedState) {
+            listLoadedState.isIdle && listLoadedState.currentState
+        }
+    if (skipEntranceAnimation) {
+        PokedexCard(
+            pokemon = pokemon,
+            isFavorite = isFavorite,
+            onPokemonSelected = onPokemonSelected,
+        )
+    } else {
+        AnimatedVisibility(
+            visibleState = listLoadedState,
+            enter =
+                slideInVertically(
+                    animationSpec = tween(durationMillis = 500, delayMillis = index / 2 * 120),
+                    initialOffsetY = { it / 2 },
+                ) +
+                    fadeIn(
+                        animationSpec = tween(durationMillis = 400, delayMillis = index / 2 * 150)
+                    ),
+            exit = ExitTransition.None,
+            label = "pokemonCardTransition",
+        ) {
+            PokedexCard(
+                pokemon = pokemon,
+                isFavorite = isFavorite,
+                onPokemonSelected = onPokemonSelected,
+            )
+        }
+    }
 }
 
 @PreviewLightDark

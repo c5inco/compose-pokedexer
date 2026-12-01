@@ -1,7 +1,6 @@
 package des.c5inco.pokedexer.ui.pokedex.section
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -38,11 +37,12 @@ import des.c5inco.pokedexer.ui.common.formatMoveName
 import des.c5inco.pokedexer.ui.common.formatMoveStat
 import des.c5inco.pokedexer.ui.common.rememberMoveCategoryPainters
 import des.c5inco.pokedexer.ui.pokedex.PokemonDetailsMoves
-import des.c5inco.pokedexer.ui.theme.resolvePokemonTypeColorSchemeForTypeName
+import des.c5inco.pokedexer.ui.theme.PokemonTypeThemeCache
+import des.c5inco.pokedexer.ui.theme.rememberPokemonTypeThemeCache
 
 @Composable
 fun MovesSection(modifier: Modifier = Modifier, moves: List<PokemonDetailsMoves>) {
-    val isDark = isSystemInDarkTheme()
+    val themeCache = rememberPokemonTypeThemeCache()
     val categoryPainters = rememberMoveCategoryPainters()
 
     LazyColumn(
@@ -105,7 +105,7 @@ fun MovesSection(modifier: Modifier = Modifier, moves: List<PokemonDetailsMoves>
             MovesSectionRow(
                 move = move,
                 targetLevel = targetLevel,
-                isDark = isDark,
+                themeCache = themeCache,
                 categoryPainters = categoryPainters,
             )
         }
@@ -116,14 +116,12 @@ fun MovesSection(modifier: Modifier = Modifier, moves: List<PokemonDetailsMoves>
 private fun MovesSectionRow(
     move: Move,
     targetLevel: Int,
-    isDark: Boolean,
+    themeCache: PokemonTypeThemeCache,
     categoryPainters: MoveCategoryPainters,
 ) {
     val formattedName = remember(move.name) { formatMoveName(move.name) }
     val typeColors =
-        remember(move.type, isDark) {
-            resolvePokemonTypeColorSchemeForTypeName(move.type, useDarkTheme = isDark)
-        }
+        remember(move.type, themeCache) { themeCache.typeColorSchemeFor(move.type) }
 
     Row(
         Modifier.fillMaxWidth().padding(bottom = 8.dp),

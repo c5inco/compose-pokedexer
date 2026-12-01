@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -35,9 +36,6 @@ private const val DEBUG_POINT_ALPHA = 0.9f
 private const val CUBIC_CONTROL_FRACTION = 0.5f
 private const val CUBIC_COEFF_THREE = 3f
 private const val BEZIER_ARC_SAMPLES = 16
-private const val MAX_CACHED_MESHES = 64
-private const val MAX_CACHED_MESH_VERTICES = 512
-private const val CACHE_LOAD_FACTOR = 0.75f
 private const val EDGE_START_POSITION = 0
 private const val EDGE_MIDDLE_POSITION = 1
 private const val EDGE_END_POSITION = 2
@@ -102,45 +100,6 @@ private fun MeshGradientPreview() {
     }
 }
 
-private data class MeshCacheKey(
-    val points: List<List<Pair<Offset, Color>>>,
-    val resolutionX: Int,
-    val resolutionY: Int,
-)
-
-private val meshCacheLock = Any()
-private val meshPointDataCache =
-    object : LinkedHashMap<MeshCacheKey, PointData>(MAX_CACHED_MESHES, CACHE_LOAD_FACTOR, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<MeshCacheKey, PointData>?): Boolean =
-            size > MAX_CACHED_MESHES
-    }
-
-internal fun resolveMeshPointData(
-    points: List<List<Pair<Offset, Color>>>,
-    resolutionX: Int,
-    resolutionY: Int,
-): PointData {
-    val gridWidth = (points[0].size * resolutionX) - (resolutionX - 1)
-    val gridHeight = (points.size * resolutionY) - (resolutionY - 1)
-    if (gridWidth * gridHeight > MAX_CACHED_MESH_VERTICES) {
-        return PointData(points, resolutionX, resolutionY)
-    }
-
-    val lookupKey = MeshCacheKey(points, resolutionX, resolutionY)
-    val cached = synchronized(meshCacheLock) { meshPointDataCache[lookupKey] }
-    return cached
-        ?: run {
-            val frozenPoints = points.map { it.toList() }
-            val computed = PointData(frozenPoints, resolutionX, resolutionY)
-            val insertKey = MeshCacheKey(frozenPoints, resolutionX, resolutionY)
-            synchronized(meshCacheLock) { meshPointDataCache.getOrPut(insertKey) { computed } }
-        }
-}
-
-internal fun clearMeshGradientCacheForTest() {
-    synchronized(meshCacheLock) { meshPointDataCache.clear() }
-}
-
 // Code adapted from: https://gist.github.com/sinasamaki/05725557c945c5329fdba4a3494aaecb
 @Composable
 fun Modifier.meshGradient(
@@ -151,47 +110,59 @@ fun Modifier.meshGradient(
 ): Modifier {
     val pointData =
         remember(points, resolutionX, resolutionY) {
-            resolveMeshPointData(points, resolutionX, resolutionY)
+            PointData(points, resolutionX, resolutionY)
         }
+    return meshGradient(pointData = pointData, options = options)
+}
 
-    return drawWithCache {
-        val vertices =
-            if (options.modifyIndices === DefaultModifyIndices) {
-                pointData.defaultVertices()
-            } else {
-                Vertices(
-                    vertexMode = VertexMode.Triangles,
-                    positions = pointData.offsets,
-                    textureCoordinates = pointData.offsets,
-                    colors = pointData.colors,
-                    indices = options.modifyIndices(pointData.indices),
-                )
-            }
-
-        onDrawBehind {
-            drawIntoCanvas { canvas ->
-                scale(scaleX = size.width, scaleY = size.height, pivot = Offset.Zero) {
-                    canvas.drawVertices(
-                        vertices = vertices,
-                        blendMode = options.blendMode,
-                        paint = paint,
-                    )
-                }
-
-                if (options.showPoints) {
-                    scale(scaleX = size.width, scaleY = size.height, pivot = Offset.Zero) {
-                        canvas.drawPoints(
-                            pointMode = PointMode.Points,
-                            points = pointData.offsets,
-                            paint = debugPointPaint,
+@Composable
+internal fun Modifier.meshGradient(
+    pointData: PointData,
+    options: MeshGradientOptions = MeshGradientOptions(),
+): Modifier {
+    val drawModifier =
+        remember(pointData, options) {
+            Modifier.drawWithCache {
+                val vertices =
+                    if (options.modifyIndices === DefaultModifyIndices) {
+                        pointData.defaultVertices()
+                    } else {
+                        Vertices(
+                            vertexMode = VertexMode.Triangles,
+                            positions = pointData.offsets,
+                            textureCoordinates = pointData.offsets,
+                            colors = pointData.colors,
+                            indices = options.modifyIndices(pointData.indices),
                         )
+                    }
+
+                onDrawBehind {
+                    drawIntoCanvas { canvas ->
+                        scale(scaleX = size.width, scaleY = size.height, pivot = Offset.Zero) {
+                            canvas.drawVertices(
+                                vertices = vertices,
+                                blendMode = options.blendMode,
+                                paint = paint,
+                            )
+                        }
+
+                        if (options.showPoints) {
+                            scale(scaleX = size.width, scaleY = size.height, pivot = Offset.Zero) {
+                                canvas.drawPoints(
+                                    pointMode = PointMode.Points,
+                                    points = pointData.offsets,
+                                    paint = debugPointPaint,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
-    }
+    return this.then(drawModifier)
 }
 
+@Stable
 internal class PointData(
     points: List<List<Pair<Offset, Color>>>,
     private val stepsX: Int,
@@ -410,13 +381,12 @@ internal fun buildTriangleIndices(columns: Int, rows: Int): List<Int> {
     return indices
 }
 
-private val paint by lazy(LazyThreadSafetyMode.NONE) { Paint() }
-private val debugPointPaint by
-    lazy(LazyThreadSafetyMode.NONE) {
-        Paint().apply {
-            color = Color.White.copy(alpha = DEBUG_POINT_ALPHA)
-            strokeWidth = POINT_STROKE_WIDTH
-            strokeCap = StrokeCap.Round
-            blendMode = BlendMode.SrcOver
-        }
+private val paint by lazy { Paint() }
+private val debugPointPaint by lazy {
+    Paint().apply {
+        color = Color.White.copy(alpha = DEBUG_POINT_ALPHA)
+        strokeWidth = POINT_STROKE_WIDTH
+        strokeCap = StrokeCap.Round
+        blendMode = BlendMode.SrcOver
     }
+}

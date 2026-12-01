@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,9 +61,8 @@ import des.c5inco.pokedexer.ui.common.formatMoveName
 import des.c5inco.pokedexer.ui.common.formatMoveStat
 import des.c5inco.pokedexer.ui.common.rememberMoveCategoryPainters
 import des.c5inco.pokedexer.ui.theme.AppTheme
-import des.c5inco.pokedexer.ui.theme.resolvePokemonTypeColorSchemeForTypeName
-
-private const val MOVE_ROW_CONTENT_TYPE = "move"
+import des.c5inco.pokedexer.ui.theme.PokemonTypeThemeCache
+import des.c5inco.pokedexer.ui.theme.rememberPokemonTypeThemeCache
 
 private val MoveRowModifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
 private val TypeColumnModifier = Modifier.requiredWidth(75.dp)
@@ -129,23 +127,23 @@ fun MovesListScreen(
 private data class MoveRowStyles(
     val nameStyle: TextStyle,
     val statStyle: TextStyle,
-    val isDark: Boolean,
+    val themeCache: PokemonTypeThemeCache,
     val categoryPainters: MoveCategoryPainters,
 )
 
 @Composable
 private fun MovesList(modifier: Modifier = Modifier, moves: List<Move> = SampleMoves) {
-    val isDark = isSystemInDarkTheme()
+    val themeCache = rememberPokemonTypeThemeCache()
     val categoryPainters = rememberMoveCategoryPainters()
     val baseTextStyle = LocalTextStyle.current
     val contentColor = LocalContentColor.current
     val rowStyles =
-        remember(baseTextStyle, contentColor, isDark, categoryPainters) {
+        remember(baseTextStyle, contentColor, themeCache, categoryPainters) {
             val nameStyle = baseTextStyle.merge(TextStyle(color = contentColor))
             MoveRowStyles(
                 nameStyle = nameStyle,
                 statStyle = nameStyle.copy(textAlign = TextAlign.End),
-                isDark = isDark,
+                themeCache = themeCache,
                 categoryPainters = categoryPainters,
             )
         }
@@ -190,7 +188,7 @@ private fun MovesList(modifier: Modifier = Modifier, moves: List<Move> = SampleM
                 }
             }
         }
-        items(items = moves, key = { it.id }, contentType = { MOVE_ROW_CONTENT_TYPE }) { move ->
+        items(items = moves, key = { it.id }) { move ->
             MoveRow(move = move, styles = rowStyles)
         }
     }
@@ -200,8 +198,8 @@ private fun MovesList(modifier: Modifier = Modifier, moves: List<Move> = SampleM
 private fun MoveRow(move: Move, styles: MoveRowStyles) {
     val formattedName = remember(move.name) { formatMoveName(move.name) }
     val typeColors =
-        remember(move.type, styles.isDark) {
-            resolvePokemonTypeColorSchemeForTypeName(move.type, useDarkTheme = styles.isDark)
+        remember(move.type, styles.themeCache) {
+            styles.themeCache.typeColorSchemeFor(move.type)
         }
 
     Row(modifier = MoveRowModifier, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -237,11 +235,14 @@ private fun MoveRow(move: Move, styles: MoveRowStyles) {
 @Preview
 @Composable
 private fun MovesListScreenPreview() {
-    val state: MovesListUiState =
-        MovesListUiState.Ready(
-            moves =
-                SampleMoves + SampleMoves + SampleMoves + SampleMoves + SampleMoves + SampleMoves
-        )
+    val previewMoves =
+        List(6) { batch ->
+                SampleMoves.mapIndexed { index, move ->
+                    move.copy(id = (batch * SampleMoves.size) + index + 1)
+                }
+            }
+            .flatten()
+    val state: MovesListUiState = MovesListUiState.Ready(moves = previewMoves)
 
     AppTheme { Surface { MovesListScreen(state = state) } }
 }

@@ -16,16 +16,17 @@ private const val FIRE_SEED_ARGB = 0xFFFBAE46
 
 class AppThemeCacheTest {
     @Test
-    fun resolveDynamicColorSchemeCachesBySeedPaletteAndThemeMode() {
-        clearPokemonThemeCachesForTest()
+    fun dynamicColorSchemeForCachesBySeedAndPaletteWithinThemeMode() {
+        val lightCache = PokemonTypeThemeCache(isDark = false)
+        val darkCache = PokemonTypeThemeCache(isDark = true)
         val grassSeed = Color(GRASS_SEED_ARGB)
         val fireSeed = Color(FIRE_SEED_ARGB)
 
-        val first = resolveDynamicColorScheme(grassSeed, PaletteStyle.TonalSpot, isDark = false)
-        val second = resolveDynamicColorScheme(grassSeed, PaletteStyle.TonalSpot, isDark = false)
-        val dark = resolveDynamicColorScheme(grassSeed, PaletteStyle.TonalSpot, isDark = true)
-        val rainbow = resolveDynamicColorScheme(grassSeed, PaletteStyle.Rainbow, isDark = false)
-        val fire = resolveDynamicColorScheme(fireSeed, PaletteStyle.TonalSpot, isDark = false)
+        val first = lightCache.dynamicColorSchemeFor(grassSeed, PaletteStyle.TonalSpot)
+        val second = lightCache.dynamicColorSchemeFor(grassSeed, PaletteStyle.TonalSpot)
+        val dark = darkCache.dynamicColorSchemeFor(grassSeed, PaletteStyle.TonalSpot)
+        val rainbow = lightCache.dynamicColorSchemeFor(grassSeed, PaletteStyle.Rainbow)
+        val fire = lightCache.dynamicColorSchemeFor(fireSeed, PaletteStyle.TonalSpot)
 
         assertSame(first, second)
         assertNotSame(first, dark)
@@ -34,61 +35,61 @@ class AppThemeCacheTest {
     }
 
     @Test
-    fun resolvePokemonTypeColorSchemeCachesAndPreservesLightAndDarkMapping() {
-        clearPokemonThemeCachesForTest()
+    fun pokemonTypeColorSchemeForPreservesLightAndDarkMapping() {
+        val lightCache = PokemonTypeThemeCache(isDark = false)
+        val darkCache = PokemonTypeThemeCache(isDark = true)
         val grassSeed = Color(GRASS_SEED_ARGB)
-        val lightScheme =
-            resolveDynamicColorScheme(grassSeed, PaletteStyle.TonalSpot, isDark = false)
-        val darkScheme = resolveDynamicColorScheme(grassSeed, PaletteStyle.TonalSpot, isDark = true)
+        val lightScheme = lightCache.dynamicColorSchemeFor(grassSeed, PaletteStyle.TonalSpot)
+        val darkScheme = darkCache.dynamicColorSchemeFor(grassSeed, PaletteStyle.TonalSpot)
 
-        val lightFirst =
-            resolvePokemonTypeColorScheme(
+        val lightMapped =
+            lightCache.pokemonTypeColorSchemeFor(
                 seedColor = grassSeed,
                 colorScheme = lightScheme,
-                useDarkTheme = false,
-                type = Type.Grass,
-            )
-        val lightSecond =
-            resolvePokemonTypeColorScheme(
-                seedColor = grassSeed,
-                colorScheme = lightScheme,
-                useDarkTheme = false,
                 type = Type.Grass,
             )
         val darkMapped =
-            resolvePokemonTypeColorScheme(
+            darkCache.pokemonTypeColorSchemeFor(
                 seedColor = grassSeed,
                 colorScheme = darkScheme,
-                useDarkTheme = true,
                 type = Type.Grass,
             )
 
-        assertSame(lightFirst, lightSecond)
-        assertEquals(grassSeed, lightFirst.surface)
-        assertEquals(Type.Grass, lightFirst.type)
+        assertEquals(grassSeed, lightMapped.surface)
+        assertEquals(Type.Grass, lightMapped.type)
         assertEquals(darkScheme.primaryContainer, darkMapped.surface)
         assertEquals(darkScheme.onSurface, darkMapped.onSurface)
         assertEquals(Type.Grass, darkMapped.type)
     }
 
     @Test
-    fun resolvePokemonTypeColorSchemeForTypeNameMatchesSharedSeedBehaviorAndCaches() {
-        clearPokemonThemeCachesForTest()
+    fun themeForAndTypeColorSchemeForMatchSharedSeedBehaviorAndCache() {
+        val lightCache = PokemonTypeThemeCache(isDark = false)
+        val darkCache = PokemonTypeThemeCache(isDark = true)
 
-        val first = resolvePokemonTypeColorSchemeForTypeName("Grass", useDarkTheme = false)
-        val second = resolvePokemonTypeColorSchemeForTypeName("Grass", useDarkTheme = false)
-        val lower = resolvePokemonTypeColorSchemeForTypeName("grass", useDarkTheme = false)
-        val dark = resolvePokemonTypeColorSchemeForTypeName("Grass", useDarkTheme = true)
-        val upperUnknown = resolvePokemonTypeColorSchemeForTypeName("GRASS", useDarkTheme = false)
+        val firstTheme = lightCache.themeFor(listOf("Grass", "Poison"))
+        val secondTheme = lightCache.themeFor(listOf("Grass"))
+        val byName = lightCache.typeColorSchemeFor("Grass")
+        val lower = lightCache.typeColorSchemeFor("grass")
+        val dark = darkCache.typeColorSchemeFor("Grass")
+        val upperUnknown = lightCache.typeColorSchemeFor("GRASS")
+        val emptyTheme = lightCache.themeFor(emptyList())
 
-        assertSame(first, second)
-        assertEquals(first, lower)
-        assertNotSame(first, dark)
-        assertEquals(Type.Grass, first.type)
-        assertEquals(Color(getSeedColorForType(listOf("Grass"))), first.surface)
+        assertSame(firstTheme, secondTheme)
+        assertSame(firstTheme.typeColorScheme, byName)
+        assertEquals(byName, lower)
+        assertNotSame(byName, dark)
+        assertEquals(Type.Grass, byName.type)
+        assertEquals(
+            Color(getSeedColorForType(listOf("Grass", "Poison"))),
+            firstTheme.typeColorScheme.surface,
+        )
+        assertEquals(Color(getSeedColorForType(listOf("Grass"))), byName.surface)
         // Shared getSeedColorForType only capitalizes the first char, so all-caps falls back.
         assertNull(upperUnknown.type)
         assertEquals(Color(getSeedColorForType(listOf("GRASS"))), upperUnknown.surface)
+        assertNull(emptyTheme.typeColorScheme.type)
+        assertEquals(Color(getSeedColorForType(emptyList())), emptyTheme.typeColorScheme.surface)
     }
 
     @Test

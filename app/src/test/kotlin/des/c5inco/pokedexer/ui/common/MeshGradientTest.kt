@@ -3,9 +3,13 @@ package des.c5inco.pokedexer.ui.common
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import des.c5inco.pokedexer.shared.model.Type
 import des.c5inco.pokedexer.ui.pokedex.POKEDEX_CARD_MESH_RESOLUTION
-import des.c5inco.pokedexer.ui.pokedex.clearPokedexCardMeshCacheForTest
-import des.c5inco.pokedexer.ui.pokedex.resolvePokedexCardMeshColors
+import des.c5inco.pokedexer.ui.pokedex.POKEMON_DETAILS_MESH_RESOLUTION
+import des.c5inco.pokedexer.ui.pokedex.PokedexCardMeshCache
+import des.c5inco.pokedexer.ui.pokedex.PokemonDetailsMeshCache
+import des.c5inco.pokedexer.ui.pokedex.buildPokedexCardMeshData
+import des.c5inco.pokedexer.ui.pokedex.buildPokemonDetailsMeshData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -14,22 +18,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val EXPECTED_CARD_RESOLUTION = 4
-private const val DETAIL_MESH_RESOLUTION = 32
+private const val EXPECTED_DETAILS_RESOLUTION = 16
 private const val EXPECTED_VERTEX_COUNT = 25
 private const val EXPECTED_INDEX_COUNT = 96
-private const val EXPECTED_CARD_ROWS = 3
-private const val EXPECTED_CARD_COLS = 5
 private const val EXPECTED_CARD_GRID_WIDTH = 17
 private const val EXPECTED_CARD_GRID_HEIGHT = 9
 private const val EXPECTED_CARD_VERTICES = EXPECTED_CARD_GRID_WIDTH * EXPECTED_CARD_GRID_HEIGHT
+private const val EXPECTED_DETAILS_GRID_WIDTH = 49
+private const val EXPECTED_DETAILS_GRID_HEIGHT = 33
+private const val EXPECTED_DETAILS_VERTICES =
+    EXPECTED_DETAILS_GRID_WIDTH * EXPECTED_DETAILS_GRID_HEIGHT
 private const val CURVE_LOW_Y = 0.2f
 private const val CURVE_HIGH_Y = 0.8f
 private const val CURVE_MID_X = 0.5f
 private const val CURVE_STEP_TOLERANCE = 0.05f
 private const val GRASS_ANALOGOUS_ARGB = 0xFF3EBA93
 private const val GRASS_SURFACE_ARGB = 0xFF5AC178
+private const val GRASS_PRIMARY_ARGB = 0xFFCDEED7
 private const val FIRE_ANALOGOUS_ARGB = 0xFFFB5846
 private const val FIRE_SURFACE_ARGB = 0xFFFBAE46
+private const val FIRE_PRIMARY_ARGB = 0xFFFEE7C8
 
 class MeshGradientTest {
     @Test
@@ -58,51 +66,27 @@ class MeshGradientTest {
     }
 
     @Test
-    fun resolveMeshPointDataCachesSmallMeshesAndSnapshotsCallerLists() {
-        clearMeshGradientCacheForTest()
-        val mutableRow0 =
-            mutableListOf(Offset(0f, 0f) to Color.Red, Offset(1f, 0f) to Color.Green)
-        val mutableRow1 =
-            mutableListOf(Offset(0f, 1f) to Color.Blue, Offset(1f, 1f) to Color.White)
-        val mutableGrid = mutableListOf(mutableRow0, mutableRow1)
-
-        val first =
-            resolveMeshPointData(
-                points = mutableGrid,
-                resolutionX = EXPECTED_CARD_RESOLUTION,
-                resolutionY = EXPECTED_CARD_RESOLUTION,
-            )
-        // Mutating caller list after insertion must not break cached lookup for the original grid.
-        mutableRow0[0] = Offset(CURVE_MID_X, CURVE_LOW_Y) to Color.Black
-
-        val originalGrid =
+    fun pointDataComputesExpectedVerticesAndSamplesCurvedSpans() {
+        val squareGrid =
             listOf(
                 listOf(Offset(0f, 0f) to Color.Red, Offset(1f, 0f) to Color.Green),
                 listOf(Offset(0f, 1f) to Color.Blue, Offset(1f, 1f) to Color.White),
             )
-        val second =
-            resolveMeshPointData(
-                points = originalGrid,
-                resolutionX = EXPECTED_CARD_RESOLUTION,
-                resolutionY = EXPECTED_CARD_RESOLUTION,
+        val square =
+            PointData(
+                points = squareGrid,
+                stepsX = EXPECTED_CARD_RESOLUTION,
+                stepsY = EXPECTED_CARD_RESOLUTION,
             )
-        val differentRes =
-            resolveMeshPointData(points = originalGrid, resolutionX = 2, resolutionY = 2)
 
-        assertSame(first, second)
-        assertNotSame(first, differentRes)
-        assertEquals(EXPECTED_VERTEX_COUNT, first.offsets.size)
-        assertEquals(EXPECTED_VERTEX_COUNT, first.colors.size)
-        assertEquals(EXPECTED_INDEX_COUNT, first.indices.size)
-        assertEquals(Offset(0f, 0f), first.offsets.first())
-        assertEquals(Offset(1f, 1f), first.offsets.last())
-        assertEquals(Color.Red, first.colors.first())
-        assertEquals(Color.White, first.colors.last())
-    }
+        assertEquals(EXPECTED_VERTEX_COUNT, square.offsets.size)
+        assertEquals(EXPECTED_VERTEX_COUNT, square.colors.size)
+        assertEquals(EXPECTED_INDEX_COUNT, square.indices.size)
+        assertEquals(Offset(0f, 0f), square.offsets.first())
+        assertEquals(Offset(1f, 1f), square.offsets.last())
+        assertEquals(Color.Red, square.colors.first())
+        assertEquals(Color.White, square.colors.last())
 
-    @Test
-    fun resolveMeshPointDataSamplesCurvedSpansAndNonSquareCardGrids() {
-        clearMeshGradientCacheForTest()
         val curvedGrid =
             listOf(
                 listOf(
@@ -116,15 +100,12 @@ class MeshGradientTest {
                     Offset(1f, 1f) to Color.White,
                 ),
             )
-
         val curved =
-            resolveMeshPointData(
-                curvedGrid,
-                resolutionX = EXPECTED_CARD_RESOLUTION,
-                resolutionY = EXPECTED_CARD_RESOLUTION,
+            PointData(
+                points = curvedGrid,
+                stepsX = EXPECTED_CARD_RESOLUTION,
+                stepsY = EXPECTED_CARD_RESOLUTION,
             )
-        // Along the curved top edge from (0, 0.2) to (0.5, 0.8), x and y must advance monotonically
-        // and stay strictly within the curve bounding box.
         val firstEdge = (0..EXPECTED_CARD_RESOLUTION).map { curved.offsets[it] }
         for (i in 1 until firstEdge.size) {
             assertTrue(firstEdge[i].x > firstEdge[i - 1].x)
@@ -132,72 +113,58 @@ class MeshGradientTest {
         }
         assertEquals(CURVE_LOW_Y, firstEdge.first().y, CURVE_STEP_TOLERANCE)
         assertEquals(CURVE_HIGH_Y, firstEdge.last().y, CURVE_STEP_TOLERANCE)
-
-        val cardColors =
-            resolvePokedexCardMeshColors(
-                analogousSurfaceColor = Color(GRASS_ANALOGOUS_ARGB),
-                pokemonTypeSurfaceColor = Color(GRASS_SURFACE_ARGB),
-            )
-        val cardMesh =
-            resolveMeshPointData(
-                points = cardColors,
-                resolutionX = POKEDEX_CARD_MESH_RESOLUTION,
-                resolutionY = POKEDEX_CARD_MESH_RESOLUTION,
-            )
-        assertEquals(EXPECTED_CARD_VERTICES, cardMesh.offsets.size)
-        assertEquals(Offset(0f, 0f), cardMesh.offsets.first())
-        assertEquals(Offset(1f, 1f), cardMesh.offsets.last())
     }
 
     @Test
-    fun resolveMeshPointDataSkipsGlobalCacheForLargeHighResolutionMeshes() {
-        clearMeshGradientCacheForTest()
-        val grid =
-            listOf(
-                listOf(Offset(0f, 0f) to Color.Red, Offset(1f, 0f) to Color.Green),
-                listOf(Offset(0f, 1f) to Color.Blue, Offset(1f, 1f) to Color.White),
-            )
+    fun pokedexCardMeshCacheReusesPointDataPerSurfaceColorAndType() {
+        val grassAnalogous = Color(GRASS_ANALOGOUS_ARGB)
+        val grassSurface = Color(GRASS_SURFACE_ARGB)
+        val fireAnalogous = Color(FIRE_ANALOGOUS_ARGB)
+        val fireSurface = Color(FIRE_SURFACE_ARGB)
+        val cache =
+            PokedexCardMeshCache { surfaceColor, _ ->
+                if (surfaceColor == grassSurface) grassAnalogous else fireAnalogous
+            }
 
-        val first =
-            resolveMeshPointData(
-                points = grid,
-                resolutionX = DETAIL_MESH_RESOLUTION,
-                resolutionY = DETAIL_MESH_RESOLUTION,
-            )
-        val second =
-            resolveMeshPointData(
-                points = grid,
-                resolutionX = DETAIL_MESH_RESOLUTION,
-                resolutionY = DETAIL_MESH_RESOLUTION,
-            )
+        val first = cache.meshFor(grassSurface, Type.Grass)
+        val second = cache.meshFor(grassSurface, Type.Grass)
+        val other = cache.meshFor(fireSurface, Type.Fire)
+        val uncached = buildPokedexCardMeshData(grassAnalogous, grassSurface)
 
-        assertNotSame(first, second)
-    }
-
-    @Test
-    fun pokedexCardCachesMeshColorGridByColors() {
-        clearPokedexCardMeshCacheForTest()
-
-        val first =
-            resolvePokedexCardMeshColors(
-                analogousSurfaceColor = Color(GRASS_ANALOGOUS_ARGB),
-                pokemonTypeSurfaceColor = Color(GRASS_SURFACE_ARGB),
-            )
-        val second =
-            resolvePokedexCardMeshColors(
-                analogousSurfaceColor = Color(GRASS_ANALOGOUS_ARGB),
-                pokemonTypeSurfaceColor = Color(GRASS_SURFACE_ARGB),
-            )
-        val other =
-            resolvePokedexCardMeshColors(
-                analogousSurfaceColor = Color(FIRE_ANALOGOUS_ARGB),
-                pokemonTypeSurfaceColor = Color(FIRE_SURFACE_ARGB),
-            )
-
+        assertEquals(EXPECTED_CARD_RESOLUTION, POKEDEX_CARD_MESH_RESOLUTION)
         assertSame(first, second)
         assertNotSame(first, other)
-        assertEquals(EXPECTED_CARD_ROWS, first.size)
-        assertTrue(first.all { it.size == EXPECTED_CARD_COLS })
+        assertNotSame(first, uncached)
+        assertEquals(EXPECTED_CARD_VERTICES, first.offsets.size)
+        assertEquals(Offset(0f, 0f), first.offsets.first())
+        assertEquals(Offset(1f, 1f), first.offsets.last())
+    }
+
+    @Test
+    fun pokemonDetailsMeshCacheUses16x16ResolutionAndReusesPointDataPerThemeColors() {
+        val grassAnalogous = Color(GRASS_ANALOGOUS_ARGB)
+        val grassSurface = Color(GRASS_SURFACE_ARGB)
+        val grassPrimary = Color(GRASS_PRIMARY_ARGB)
+        val fireAnalogous = Color(FIRE_ANALOGOUS_ARGB)
+        val fireSurface = Color(FIRE_SURFACE_ARGB)
+        val firePrimary = Color(FIRE_PRIMARY_ARGB)
+        val cache =
+            PokemonDetailsMeshCache { surfaceColor, _ ->
+                if (surfaceColor == grassSurface) grassAnalogous else fireAnalogous
+            }
+
+        val first = cache.meshFor(grassSurface, grassPrimary, Type.Grass)
+        val second = cache.meshFor(grassSurface, grassPrimary, Type.Grass)
+        val other = cache.meshFor(fireSurface, firePrimary, Type.Fire)
+        val uncached = buildPokemonDetailsMeshData(grassAnalogous, grassSurface, grassPrimary)
+
+        assertEquals(EXPECTED_DETAILS_RESOLUTION, POKEMON_DETAILS_MESH_RESOLUTION)
+        assertSame(first, second)
+        assertNotSame(first, other)
+        assertNotSame(first, uncached)
+        assertEquals(EXPECTED_DETAILS_VERTICES, first.offsets.size)
+        assertEquals(Offset(0f, 0f), first.offsets.first())
+        assertEquals(Offset(1f, 1f), first.offsets.last())
     }
 
     private fun String.toIntList(): List<Int> = split(',').map(String::toInt)

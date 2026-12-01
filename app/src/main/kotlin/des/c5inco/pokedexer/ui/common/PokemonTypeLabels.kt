@@ -1,7 +1,6 @@
 package des.c5inco.pokedexer.ui.common
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +36,7 @@ import des.c5inco.pokedexer.ui.theme.AppTheme
 import des.c5inco.pokedexer.ui.theme.PokemonTypeColorScheme
 import des.c5inco.pokedexer.ui.theme.PokemonTypesTheme
 import des.c5inco.pokedexer.ui.theme.SuperEllipse
-import des.c5inco.pokedexer.ui.theme.resolvePokemonTypeColorSchemeForTypeName
+import des.c5inco.pokedexer.ui.theme.rememberPokemonTypeThemeCache
 
 private const val UNCOLORED_LABEL_BACKGROUND = 0x38FFFFFF
 private val TypeIcons =
@@ -109,11 +108,11 @@ fun PokemonTypeLabels(
     types: List<String>,
     metrics: TypeLabelMetrics = TypeLabelMetrics.MEDIUM,
 ) {
-    val isDark = isSystemInDarkTheme()
+    val themeCache = rememberPokemonTypeThemeCache()
     val firstType = types.firstOrNull()
     val typeColors =
-        remember(firstType, isDark) {
-            firstType?.let { resolvePokemonTypeColorSchemeForTypeName(it, useDarkTheme = isDark) }
+        remember(firstType, themeCache) {
+            firstType?.let { themeCache.typeColorSchemeFor(it) }
         }
     types.forEach {
         TypeLabel(modifier = modifier, text = it, metrics = metrics, colorScheme = typeColors)
