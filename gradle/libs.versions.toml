@@ -3,6 +3,8 @@ activityCompose = "1.13.0"
 androidGradlePlugin = "9.4.1"
 apollo = "4.4.3"
 composeBom = "2026.09.00"
+# Compose UI alpha for the Modifier.illuminate lighting API exploration
+composeUiAlpha = "1.14.0-alpha01"
 coreKtx = "1.17.0"
 coroutines = "1.9.0"
 espressoCore = "3.7.0"
@@ -38,7 +40,8 @@ navigation-compose = { module = "androidx.navigation:navigation-compose", versio
 
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom"}
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
-androidx-compose-ui = { module = "androidx.compose.ui:ui" }
+androidx-compose-ui = { module = "androidx.compose.ui:ui", version.ref = "composeUiAlpha" }
+androidx-compose-foundation = { module = "androidx.compose.foundation:foundation", version.ref = "composeUiAlpha" }
 androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 androidx-compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }

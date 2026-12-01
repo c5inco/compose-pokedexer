@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "des.c5inco.pokedexer"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         applicationId = "des.c5inco.pokedexer"
@@ -47,6 +47,15 @@ android {
     }
     buildFeatures { compose = true }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+
+    // `-PlightingLab` adds the debug-only Lighting Lab to release builds, to try it with R8 and
+    // without debuggable overhead. Release builds without the flag are unchanged.
+    if (providers.gradleProperty("lightingLab").isPresent) {
+        sourceSets.getByName("release") {
+            kotlin.srcDir("src/debug/kotlin")
+            manifest.srcFile("src/debug/AndroidManifest.xml")
+        }
+    }
 }
 
 kotlin {
@@ -91,6 +100,7 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.foundation)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     implementation(libs.androidx.compose.ui.tooling)
