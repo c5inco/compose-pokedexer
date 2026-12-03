@@ -327,4 +327,7 @@ private fun cubicPathY(point1: Offset, point2: Offset, position: Int): Path {
     return path
 }
 
-private val paint = Paint()
+// White so the vertex colours pass through unchanged: Canvas.drawVertices ignores the requested
+// blend mode, and the default black paint turned every mesh black on API 33 (Skia GL). Lazy so
+// JVM unit tests that load this file never touch the Android Paint stub.
+private val paint by lazy { Paint().apply { color = Color.White } }
