@@ -240,8 +240,8 @@ private val Pages =
             true,
             "Flash · HM05",
             listOf(
-                "Torch: one `PointLight` at `LightPosition.Global` = finger",
-                "Ambience: a dim `DirectionalLight` keeps cards readable",
+                "Torch: one `PointLight` at `LightPosition.Global` · long-press to grab",
+                "Gen I from Room · scroll: cards light as they pass the torch",
                 "Cards: `convex` · `diffuse` `Modulate` + `specular` `Plus`",
             ),
         ) {
