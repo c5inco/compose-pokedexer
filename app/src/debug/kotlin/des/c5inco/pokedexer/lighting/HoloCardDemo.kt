@@ -556,7 +556,25 @@ private val Gold = Color(0xFFE9C766)
 @Composable
 private fun CardBackFace(dim: () -> Float, modifier: Modifier = Modifier) {
     Box(
-        modifier
+        modifier.drawWithContent {
+            drawContent()
+            val d = dim()
+            if (d > 0f) drawRect(Color.Black, alpha = d.coerceAtMost(1f))
+        }
+    ) {
+        CardBackArt()
+    }
+}
+
+/**
+ * The back's art never changes, so it renders once into its own layer and every later frame
+ * draws that texture instead of re-filling the gradients and the Poké Ball.
+ */
+@Composable
+private fun CardBackArt() {
+    Box(
+        Modifier.fillMaxSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .background(BackBlue)
             .border(9.dp, BackBorder, CardShape)
             .drawWithContent {
@@ -594,8 +612,6 @@ private fun CardBackFace(dim: () -> Float, modifier: Modifier = Modifier) {
                     c + Offset(-ball * 0.45f, -ball * 0.5f),
                     alpha = 0.45f,
                 )
-                val d = dim()
-                if (d > 0f) drawRect(Color.Black, alpha = d.coerceAtMost(1f))
             }
     )
 }
@@ -604,11 +620,15 @@ private fun Offset.toCard() = DpOffset(CardWidth * x, CardHeight * y)
 
 private val TextShadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 6f)
 
-/** Full-art illustration: the Pokémon fills the whole card, framed by a silver border. */
+/**
+ * Full-art illustration: the Pokémon fills the whole card, framed by a silver border. It is static,
+ * so it renders once into a layer that later frames draw as a texture.
+ */
 @Composable
 private fun CardArt(card: HoloCard, surface: Color) {
     Box(
         Modifier.fillMaxSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .background(
                 Brush.verticalGradient(
                     listOf(
@@ -640,6 +660,8 @@ private fun CardText(card: HoloCard, surface: Color) {
     val energy = lerp(surface, card.seed, 0.5f)
     Column(
         Modifier.fillMaxSize()
+            // Static, so it renders once into a layer; the text shadows aren't re-blurred per frame.
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .padding(9.dp)
             .background(
                 Brush.verticalGradient(
@@ -781,21 +803,29 @@ private fun HoloFoil(
                         end = sweep + Offset(90.dp.toPx(), -60.dp.toPx()),
                     )
                 )
-                // Etched texture: fine diagonal lines plus glitter.
-                val stripe = 7.dp.toPx()
-                drawRect(
-                    Brush.linearGradient(
-                        0f to Color.Transparent,
-                        0.5f to Color.White.copy(alpha = 0.22f),
-                        1f to Color.Transparent,
-                        start = Offset.Zero,
-                        end = Offset(stripe, -stripe),
-                        tileMode = TileMode.Repeated,
-                    )
-                )
-                sparkles.forEach { (x, y, r) ->
-                    drawCircle(Color.White, r.dp.toPx(), Offset(x * size.width, y * size.height))
-                }
             }
-    )
+    ) {
+        // Etched texture: fine diagonal lines plus glitter. It never moves, so it renders once into
+        // its own layer and the foil draws that texture each frame instead of 140 circles.
+        Box(
+            Modifier.matchParentSize()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawBehind {
+                    val stripe = 7.dp.toPx()
+                    drawRect(
+                        Brush.linearGradient(
+                            0f to Color.Transparent,
+                            0.5f to Color.White.copy(alpha = 0.22f),
+                            1f to Color.Transparent,
+                            start = Offset.Zero,
+                            end = Offset(stripe, -stripe),
+                            tileMode = TileMode.Repeated,
+                        )
+                    )
+                    sparkles.forEach { (x, y, r) ->
+                        drawCircle(Color.White, r.dp.toPx(), Offset(x * size.width, y * size.height))
+                    }
+                }
+        )
+    }
 }
