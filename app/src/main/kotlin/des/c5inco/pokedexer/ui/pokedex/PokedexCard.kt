@@ -53,6 +53,7 @@ private const val ANALOGOUS_HUE_ANGLE = 18f
 private const val DARK_THEME_ID_ALPHA = 0.5f
 private const val LIGHT_THEME_ID_ALPHA = 0.7f
 private const val POKEBALL_ALPHA = 0.25f
+private const val POKEDEX_CARD_MESH_RESOLUTION = 4
 
 private data class PokedexCardMeshKey(val surfaceColor: Color, val type: Type?)
 
@@ -154,7 +155,13 @@ fun PokedexCard(
             }
 
         Surface(
-            modifier = modifier.clip(MaterialTheme.shapes.large).meshGradient(points = cardMesh),
+            modifier =
+                modifier
+                    .clip(MaterialTheme.shapes.large)
+                    .meshGradient(
+                        points = cardMesh,
+                        legacyResolution = POKEDEX_CARD_MESH_RESOLUTION,
+                    ),
             shape = MaterialTheme.shapes.large,
             color = Color.Transparent,
             contentColor = PokemonTypesTheme.colorScheme.onSurface,

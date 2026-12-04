@@ -2,6 +2,7 @@ package des.c5inco.pokedexer.ui.common
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,7 +35,7 @@ class MeshGradientScreenshotTest {
             CompositionLocalProvider(LocalDensity provides Density(ReferenceDensity)) {
                 Box(
                     Modifier.size(width = 200.dp, height = 124.dp)
-                        .meshGradient(points = GradientPoints)
+                        .meshGradient(points = GradientPoints, legacyResolution = 4)
                         .testTag(GradientTag)
                 )
             }
@@ -55,7 +56,7 @@ class MeshGradientScreenshotTest {
 
         val expected =
             instrumentation.context.assets
-                .open("mesh_gradient_reference.png")
+                .open(referenceAssetName())
                 .use(BitmapFactory::decodeStream)
 
         assertEquals(expected.width, actual.width)
@@ -94,6 +95,15 @@ class MeshGradientScreenshotTest {
     }
 
     private companion object {
+        // Below API 34 meshGradient falls back to the legacy vertex renderer, which differs
+        // slightly from Compose's MeshGradientPainter, so it has its own reference.
+        fun referenceAssetName(): String =
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                "mesh_gradient_reference_legacy.png"
+            } else {
+                "mesh_gradient_reference.png"
+            }
+
         const val GradientTag = "mesh-gradient"
         const val ReferenceDensity = 2.625f
         const val PixelDifferenceThreshold = 36

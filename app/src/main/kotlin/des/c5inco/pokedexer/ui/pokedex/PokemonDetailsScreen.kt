@@ -315,7 +315,11 @@ private object PokemonDetailsLayout {
         colors: PokemonDetailsColors,
     ) {
         Surface(
-            modifier = Modifier.meshGradient(points = colors.mesh),
+            modifier =
+                Modifier.meshGradient(
+                    points = colors.mesh,
+                    legacyResolution = POKEMON_DETAILS_MESH_RESOLUTION,
+                ),
             color = Color.Transparent,
         ) {
             Box(Modifier.fillMaxSize()) {

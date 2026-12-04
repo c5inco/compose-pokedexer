@@ -33,7 +33,7 @@ class MeshGradientRenderTest {
             Box(
                 Modifier.size(64.dp)
                     .testTag(MESH_TAG)
-                    .meshGradient(points = listOf(row(0f), row(1f)))
+                    .meshGradient(points = listOf(row(0f), row(1f)), legacyResolution = 1)
             )
         }
 

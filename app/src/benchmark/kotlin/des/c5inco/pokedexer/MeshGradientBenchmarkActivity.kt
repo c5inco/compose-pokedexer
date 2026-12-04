@@ -46,7 +46,7 @@ class MeshGradientBenchmarkActivity : ComponentActivity() {
                 if (useLegacy) {
                     Modifier.legacyMeshGradient(points = points, resolutionX = 10, resolutionY = 10)
                 } else {
-                    Modifier.meshGradient(points = points)
+                    Modifier.meshGradient(points = points, legacyResolution = 10)
                 }
 
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

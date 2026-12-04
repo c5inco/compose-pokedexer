@@ -7,6 +7,7 @@ import des.c5inco.pokedexer.shared.model.Type
 import des.c5inco.pokedexer.shared.model.mapTypeToCuratedAnalogousHue
 import des.c5inco.pokedexer.ui.common.calculateAnalogousColors
 
+internal const val POKEMON_DETAILS_MESH_RESOLUTION = 16
 private const val ANALOGOUS_HUE_OFFSET_DEGREES = 24f
 private const val GRADIENT_FIRST_THIRD = 0.33f
 private const val GRADIENT_SECOND_THIRD = 0.66f
