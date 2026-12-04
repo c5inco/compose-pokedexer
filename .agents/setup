@@ -28,12 +28,17 @@ readonly ANDROID_SKILLS_ROOT="$HOME/.config/agents/skills"
 readonly PROFILE_ENV="$HOME/.config/pokedexer/android-env.sh"
 readonly PROFILE_MARKER="# compose-pokedexer pinned Android toolchain"
 readonly PROFILE_SOURCE='source "$HOME/.config/pokedexer/android-env.sh"'
+# Already on PATH in every orb; shared snapshots drop ~/.bash_profile exports.
+readonly USER_BIN="$HOME/.local/bin"
+readonly ANDROID_SIMS_URL="https://apksim-dist--adux.onamp.dev"
 readonly GRADLE_WRAPPER_PROPERTIES="$REPO_ROOT/gradle/wrapper/gradle-wrapper.properties"
 GRADLE_VERSION="$(sed -n 's#^distributionUrl=.*gradle-\([0-9][^-]*\)-bin\.zip#\1#p' "$GRADLE_WRAPPER_PROPERTIES")"
 readonly GRADLE_VERSION
 : "${GRADLE_VERSION:?Could not derive Gradle version from $GRADLE_WRAPPER_PROPERTIES}"
+# The SDK repository only serves the newest platform-tools, so it is installed
+# unpinned and PLATFORM_TOOLS_REVISION is a minimum.
 readonly -a SDK_PACKAGE_SPECS=(
-    "platform-tools@$PLATFORM_TOOLS_REVISION"
+    "platform-tools"
     "platforms/android-$ANDROID_COMPILE_SDK@$ANDROID_PLATFORM_REVISION"
     "build-tools/$ANDROID_BUILD_TOOLS_VERSION"
 )
@@ -47,6 +52,11 @@ readonly -a SDK_PACKAGE_REVISIONS=(
     "$ANDROID_PLATFORM_REVISION"
     "$ANDROID_BUILD_TOOLS_VERSION"
 )
+readonly -a SDK_PACKAGE_MATCHES=(minimum exact exact)
+
+version_at_least() {
+    [[ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n 1)" == "$2" ]]
+}
 
 download() {
     local url="$1"
@@ -147,12 +157,67 @@ EOF
     fi
 }
 
+# Shared snapshots keep only PATH entries from shell profiles, so also expose the
+# JDK and Android CLI through ~/.local/bin and point Gradle at the SDK with sdk.dir.
+expose_toolchain_without_profile() {
+    mkdir -p "$USER_BIN"
+    local tool
+    for tool in java javac; do
+        ln -sfn "$JAVA_HOME/bin/$tool" "$USER_BIN/$tool"
+    done
+    for tool in android sdkmanager; do
+        ln -sfn "$ANDROID_SDK_ROOT/cmdline-tools/$CMDLINE_TOOLS_VERSION/bin/$tool" "$USER_BIN/$tool"
+    done
+
+    local local_properties="$REPO_ROOT/local.properties"
+    touch "$local_properties"
+    if ! grep -Fqx "sdk.dir=$ANDROID_SDK_ROOT" "$local_properties"; then
+        sed -i '/^sdk\.dir=/d' "$local_properties"
+        printf 'sdk.dir=%s\n' "$ANDROID_SDK_ROOT" >> "$local_properties"
+    fi
+}
+
+install_build_brief() {
+    command -v build-brief >/dev/null 2>&1 && return
+    if ! curl -fsSL https://raw.githubusercontent.com/static-var/build-brief/main/install.sh |
+        bash -s -- --bin-dir "$USER_BIN" >/dev/null; then
+        echo "Warning: could not install build-brief; use ./gradlew directly." >&2
+    fi
+}
+
+android_simulators_installed() {
+    local -a packages=(libegl1 libgles2 libgl1-mesa-dri libsdl2-2.0-0 adb xvfb)
+    local -a artie_ready=(/opt/artie-runtime-*/.artie-ready)
+    [[ -x "$(readlink -f /usr/local/bin/apksim)" ]] &&
+        [[ -f "${artie_ready[0]}" ]] &&
+        dpkg -s "${packages[@]}" >/dev/null 2>&1
+}
+
+# Always run the host's install script: it reads versions from latest.json, so a
+# snapshot refresh picks up new releases, and it only fetches latest.json when
+# those versions are already in /opt.
+install_android_simulators() {
+    # Workspace-scope tokens fail in personal projects during setup. Never print the token.
+    local token
+    token="$(amp orb id-token --audience "$ANDROID_SIMS_URL" --subject-scope workspace 2>/dev/null ||
+        amp orb id-token --audience "$ANDROID_SIMS_URL" --subject-scope project)"
+    curl -fsS --retry 3 -H "Authorization: Bearer $token" "$ANDROID_SIMS_URL/install-android-sims.sh" |
+        bash
+}
+
 sdk_package_is_installed() {
     local package_directory="$1"
     local expected_revision="$2"
+    local match="$3"
     local source_properties="$ANDROID_SDK_ROOT/$package_directory/source.properties"
-    [[ -f "$source_properties" ]] &&
+    [[ -f "$source_properties" ]] || return 1
+    if [[ "$match" == minimum ]]; then
+        local installed_revision
+        installed_revision="$(sed -n 's/^Pkg\.Revision=//p' "$source_properties")"
+        version_at_least "$installed_revision" "$expected_revision"
+    else
         grep -Fqx "Pkg.Revision=$expected_revision" "$source_properties"
+    fi
 }
 
 validate_installed_packages() {
@@ -160,7 +225,8 @@ validate_installed_packages() {
     for index in "${!SDK_PACKAGE_SPECS[@]}"; do
         if ! sdk_package_is_installed \
             "${SDK_PACKAGE_DIRECTORIES[$index]}" \
-            "${SDK_PACKAGE_REVISIONS[$index]}"; then
+            "${SDK_PACKAGE_REVISIONS[$index]}" \
+            "${SDK_PACKAGE_MATCHES[$index]}"; then
             echo "Android SDK package is not installed at the pinned revision: ${SDK_PACKAGE_SPECS[$index]}" >&2
             return 1
         fi
@@ -170,7 +236,7 @@ validate_installed_packages() {
 cd "$REPO_ROOT"
 mkdir -p "$TOOLCHAIN_ROOT" "$DOWNLOAD_CACHE" "$ANDROID_SDK_ROOT/cmdline-tools"
 
-echo "[1/6] Installing pinned host toolchains..."
+echo "[1/7] Installing pinned host toolchains..."
 install_host_prerequisites
 install_jdk
 export JAVA_HOME ANDROID_SDK_ROOT
@@ -178,11 +244,15 @@ export ANDROID_HOME="$ANDROID_SDK_ROOT"
 export PATH="$JAVA_HOME/bin:$ANDROID_SDK_ROOT/cmdline-tools/$CMDLINE_TOOLS_VERSION/bin:$ANDROID_SDK_ROOT/platform-tools:$PATH"
 install_android_command_line_tools
 write_shell_environment
+expose_toolchain_without_profile
+install_build_brief
 
-echo "[2/6] Installing Android CLI skills for Amp..."
+echo "[2/7] Installing Android CLI skills for Amp..."
 # The user explicitly prefers the latest official Android skill catalog.
 "$ANDROID_CLI" --no-metrics skills add --all --agent=amp >/dev/null
-mapfile -t android_skills < <("$ANDROID_CLI" --no-metrics skills list)
+# Each skill is a blank-line-separated block whose first word is its name; the
+# following lines wrap its description.
+mapfile -t android_skills < <("$ANDROID_CLI" --no-metrics skills list | awk 'BEGIN { RS = "" } { print $1 }')
 ((${#android_skills[@]} > 0))
 for skill in "${android_skills[@]}"; do
     if [[ ! -f "$ANDROID_SKILLS_ROOT/$skill/SKILL.md" ]]; then
@@ -191,12 +261,13 @@ for skill in "${android_skills[@]}"; do
     fi
 done
 
-echo "[3/6] Installing required Android SDK packages..."
+echo "[3/7] Installing required Android SDK packages..."
 missing_package_specs=()
 for index in "${!SDK_PACKAGE_SPECS[@]}"; do
     if ! sdk_package_is_installed \
         "${SDK_PACKAGE_DIRECTORIES[$index]}" \
-        "${SDK_PACKAGE_REVISIONS[$index]}"; then
+        "${SDK_PACKAGE_REVISIONS[$index]}" \
+        "${SDK_PACKAGE_MATCHES[$index]}"; then
         missing_package_specs+=("${SDK_PACKAGE_SPECS[$index]}")
     fi
 done
@@ -206,7 +277,7 @@ if ((${#missing_package_specs[@]} > 0)); then
         "${missing_package_specs[@]}"
 fi
 
-echo "[4/6] Validating Java and Android tools..."
+echo "[4/7] Validating Java and Android tools..."
 java_version="$($JAVA_HOME/bin/java -version 2>&1)"
 javac_version="$($JAVA_HOME/bin/javac -version 2>&1)"
 sdkmanager_version="$($SDKMANAGER --version)"
@@ -215,8 +286,9 @@ adb_version="$(adb version)"
 grep -Fq "$JDK_VERSION" <<< "$java_version"
 grep -Fq "$JDK_VERSION" <<< "$javac_version"
 grep -Fq "$CMDLINE_TOOLS_VERSION" <<< "$sdkmanager_version"
-grep -Fxq "$ANDROID_CLI_VERSION" <<< "$android_cli_version"
-[[ "$(command -v android)" == "$ANDROID_CLI" ]]
+# The Android CLI updates itself, so the pin is a minimum.
+version_at_least "$(tail -n 1 <<< "$android_cli_version")" "$ANDROID_CLI_VERSION"
+[[ "$(readlink -f "$(command -v android)")" == "$(readlink -f "$ANDROID_CLI")" ]]
 printf '%s\n%s\nAndroid sdkmanager %s\nAndroid CLI %s (%d Amp skills)\n%s\n' \
     "$(head -n 1 <<< "$java_version")" \
     "$javac_version" \
@@ -225,10 +297,11 @@ printf '%s\n%s\nAndroid sdkmanager %s\nAndroid CLI %s (%d Amp skills)\n%s\n' \
     "${#android_skills[@]}" \
     "$(head -n 2 <<< "$adb_version")"
 
-echo "[5/6] Validating installed SDK packages and Gradle JVM..."
+echo "[5/7] Validating installed SDK packages and Gradle JVM..."
 validate_installed_packages
 for index in "${!SDK_PACKAGE_SPECS[@]}"; do
-    printf '%s | %s\n' "${SDK_PACKAGE_DIRECTORIES[$index]}" "${SDK_PACKAGE_REVISIONS[$index]}"
+    printf '%s | %s\n' "${SDK_PACKAGE_DIRECTORIES[$index]}" \
+        "$(sed -n 's/^Pkg\.Revision=//p' "$ANDROID_SDK_ROOT/${SDK_PACKAGE_DIRECTORIES[$index]}/source.properties")"
 done
 gradle_version="$(./gradlew --no-daemon --version)"
 grep -Fq "Gradle $GRADLE_VERSION" <<< "$gradle_version"
@@ -236,7 +309,14 @@ grep -Fq "Launcher JVM:  $JDK_VERSION" <<< "$gradle_version"
 grep -Fq "$JAVA_HOME" <<< "$gradle_version"
 printf '%s\n' "$gradle_version"
 
-echo "[6/6] Configuring the Android app with the checked-in Gradle wrapper..."
+echo "[6/7] Configuring the Android app with the checked-in Gradle wrapper..."
 ./gradlew --no-daemon --max-workers=1 :app:tasks --group build >/dev/null
 
-echo "Orb Android build setup and Android CLI skills are ready. Device connectivity remains managed by the android-device plugin."
+echo "[7/7] Installing headless Android simulators (apksim and Artie)..."
+install_android_simulators
+android_simulators_installed
+apksim --help >/dev/null
+printf 'apksim at %s\nArtie runtime at %s\n' \
+    "$(readlink /usr/local/bin/apksim)" "$(readlink -f /opt/artie-runtime)"
+
+echo "Orb Android build setup, Android CLI skills, and the apksim and Artie simulators are ready. Device connectivity remains managed by the android-device plugin."

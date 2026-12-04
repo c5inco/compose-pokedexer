@@ -1,9 +1,19 @@
 package des.c5inco.pokedexer.ui.common
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.unit.dp
 import des.c5inco.pokedexer.R
+import des.c5inco.pokedexer.shared.model.MoveCategory
 import des.c5inco.pokedexer.shared.model.Type
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
+
+private const val CUSTOM_CORNER_RADIUS_DP = 12
 
 class PokemonTypeLabelsTest {
     @Test
@@ -32,5 +42,57 @@ class PokemonTypeLabelsTest {
 
         assertEquals(Type.entries.toSet(), expectedIcons.keys)
         expectedIcons.forEach { (type, icon) -> assertEquals(type.name, icon, mapTypeToIcon(type)) }
+    }
+
+    @Test
+    fun typeLabelMetricsDeriveRoundedShapeAndUpdateOnCopy() {
+        assertEquals(
+            RoundedCornerShape(TypeLabelMetrics.SMALL.cornerRadius),
+            TypeLabelMetrics.SMALL.shape,
+        )
+        assertEquals(
+            RoundedCornerShape(TypeLabelMetrics.MEDIUM.cornerRadius),
+            TypeLabelMetrics.MEDIUM.shape,
+        )
+
+        val copied = TypeLabelMetrics.MEDIUM.copy(cornerRadius = CUSTOM_CORNER_RADIUS_DP.dp)
+        assertEquals(RoundedCornerShape(CUSTOM_CORNER_RADIUS_DP.dp), copied.shape)
+    }
+
+    @Test
+    fun moveCategoryPaintersMapsCategoryStringsConsistently() {
+        val physicalPainter = StubPainter()
+        val specialPainter = StubPainter()
+        val statusPainter = StubPainter()
+        val painters =
+            MoveCategoryPainters(
+                physical = physicalPainter,
+                special = specialPainter,
+                status = statusPainter,
+                physicalTint = Color.Red,
+                specialTint = Color.Blue,
+                statusTint = Color.Gray,
+            )
+
+        assertEquals(MoveCategory.Physical, resolveMoveCategory("Physical"))
+        assertEquals(MoveCategory.Special, resolveMoveCategory("Special"))
+        assertEquals(MoveCategory.Status, resolveMoveCategory("Status"))
+        assertEquals(MoveCategory.Status, resolveMoveCategory("Unknown"))
+
+        assertSame(physicalPainter, painters.forCategory("Physical"))
+        assertSame(specialPainter, painters.forCategory("Special"))
+        assertSame(statusPainter, painters.forCategory("Status"))
+        assertSame(statusPainter, painters.forCategory("Other"))
+
+        assertEquals(Color.Red, painters.tintForCategory("Physical"))
+        assertEquals(Color.Blue, painters.tintForCategory("Special"))
+        assertEquals(Color.Gray, painters.tintForCategory("Status"))
+        assertEquals(Color.Gray, painters.tintForCategory("Other"))
+    }
+
+    private class StubPainter : Painter() {
+        override val intrinsicSize: Size = Size.Unspecified
+
+        override fun DrawScope.onDraw() = Unit
     }
 }

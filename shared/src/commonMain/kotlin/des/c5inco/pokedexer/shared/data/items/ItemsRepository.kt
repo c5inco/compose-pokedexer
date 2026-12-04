@@ -1,7 +1,6 @@
 package des.c5inco.pokedexer.shared.data.items
 
 import com.apollographql.apollo.ApolloClient
-import com.apollographql.apollo.exception.ApolloGraphQLException
 import com.apollographql.apollo.exception.DefaultApolloException
 import des.c5inco.pokedexer.shared.ItemsQuery
 import des.c5inco.pokedexer.shared.data.Result
@@ -34,9 +33,10 @@ class ItemsRepositoryImpl(private val itemsDao: ItemsDao, private val apolloClie
         withContext(Dispatchers.IO) {
             println("Loading items from network...")
             val response = apolloClient.query(ItemsQuery()).execute()
+            response.exception?.let { throw it }
 
             if (response.hasErrors()) {
-                throw ApolloGraphQLException(response.errors.orEmpty())
+                throw DefaultApolloException("The response has errors: ${response.errors}")
             }
 
             val data =

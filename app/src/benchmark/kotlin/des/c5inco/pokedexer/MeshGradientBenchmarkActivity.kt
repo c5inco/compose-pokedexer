@@ -51,10 +51,12 @@ class MeshGradientBenchmarkActivity : ComponentActivity() {
 
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Box(
-                    gradientModifier
-                        // Match LazyGrid scrolling: move during layout without redrawing the mesh.
+                    Modifier
+                        // Move during layout without redrawing the mesh, as LazyGrid scrolling does.
+                        // The offset must precede the gradient so the painted card itself moves.
                         .offset { IntOffset(animatedX.value.roundToInt(), 0) }
                         .size(width = 200.dp, height = 124.dp)
+                        .then(gradientModifier)
                 )
                 Text(if (useLegacy) LegacyReadyText else NativeReadyText)
             }

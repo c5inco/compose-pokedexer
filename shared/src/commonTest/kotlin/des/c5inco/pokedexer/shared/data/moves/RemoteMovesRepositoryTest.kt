@@ -5,6 +5,7 @@ package des.c5inco.pokedexer.shared.data.moves
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.api.ApolloResponse
 import com.apollographql.apollo.exception.ApolloException
+import com.apollographql.apollo.exception.ApolloNetworkException
 import com.apollographql.apollo.testing.QueueTestNetworkTransport
 import com.apollographql.apollo.testing.enqueueTestNetworkError
 import com.apollographql.apollo.testing.enqueueTestResponse
@@ -110,7 +111,7 @@ class RemoteMovesRepositoryTest {
         client.enqueueTestNetworkError()
 
         try {
-            assertFailsWith<ApolloException> {
+            assertFailsWith<ApolloNetworkException> {
                 RemoteMovesRepository(movesDao, client).updateMoves()
             }
 
@@ -126,7 +127,7 @@ class RemoteMovesRepositoryTest {
         val movesDao = FakeMovesDao(listOf(databaseMove(99)))
         val client = testClient()
         client.enqueueTestResponse(
-            ApolloResponse.Builder(PokemonOriginalMovesQuery(), uuid4(), null).build()
+            ApolloResponse.Builder(PokemonOriginalMovesQuery(), uuid4()).data(null).build()
         )
 
         try {

@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.anchoredDraggable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -86,13 +87,11 @@ import des.c5inco.pokedexer.data.pokemon.mapSampleAbilitiesToDetailsList
 import des.c5inco.pokedexer.data.pokemon.mapSampleEvolutionsToList
 import des.c5inco.pokedexer.data.pokemon.mapSampleMovesToDetailsList
 import des.c5inco.pokedexer.shared.model.Pokemon
-import des.c5inco.pokedexer.shared.model.mapTypeToCuratedAnalogousHue
 import des.c5inco.pokedexer.ui.common.Emphasis
 import des.c5inco.pokedexer.ui.common.NavigationTopAppBar
 import des.c5inco.pokedexer.ui.common.Pokeball
 import des.c5inco.pokedexer.ui.common.PokemonTypeLabels
 import des.c5inco.pokedexer.ui.common.TypeLabelMetrics.Companion.MEDIUM
-import des.c5inco.pokedexer.ui.common.calculateAnalogousColors
 import des.c5inco.pokedexer.ui.common.consumeSwipeNestedScrollConnection
 import des.c5inco.pokedexer.ui.common.formatId
 import des.c5inco.pokedexer.ui.common.meshGradient
@@ -102,6 +101,7 @@ import des.c5inco.pokedexer.ui.pokedex.section.EvolutionSection
 import des.c5inco.pokedexer.ui.pokedex.section.MovesSection
 import des.c5inco.pokedexer.ui.theme.AppPaletteStyles
 import des.c5inco.pokedexer.ui.theme.AppTheme
+import des.c5inco.pokedexer.ui.theme.LocalPokemonTypeThemeCache
 import des.c5inco.pokedexer.ui.theme.PokemonTypeColorOverlay
 import des.c5inco.pokedexer.ui.theme.PokemonTypesTheme
 import kotlin.math.roundToInt
@@ -110,15 +110,6 @@ private const val COLLAPSED_CARD_ANCHOR_DP = 80
 private const val IMAGE_SCALE_VISIBLE_PROGRESS = 0.7f
 private const val IMAGE_ALPHA_PROGRESS_MULTIPLIER = 4f
 private const val CARD_PADDING_DIVISOR = 4
-private const val ANALOGOUS_HUE_OFFSET_DEGREES = 24f
-private const val GRADIENT_FIRST_THIRD = 0.33f
-private const val GRADIENT_SECOND_THIRD = 0.66f
-private const val GRADIENT_LOWER_ROW_Y = 0.6f
-private const val GRADIENT_INNER_LEFT_X = 0.25f
-private const val GRADIENT_INNER_LEFT_Y = 0.4f
-private const val GRADIENT_INNER_RIGHT_X = 0.8f
-private const val GRADIENT_MIDDLE_Y = 0.5f
-private const val GRADIENT_FINAL_SECOND_THIRD = 0.67f
 private const val DECORATION_ROTATION_DEGREES = -20f
 private const val HEADER_SLIDE_DURATION_MILLIS = 300
 private const val COLLAPSING_TITLE_ALPHA_MULTIPLIER = 2.5f
@@ -193,7 +184,7 @@ private object PokemonDetailsLayout {
 
     private data class PokemonDetailsColors(
         val typeSurface: Color,
-        val gradient: List<List<Pair<Offset, Color>>>,
+        val mesh: List<List<Pair<Offset, Color>>>,
     )
 
     @Composable
@@ -300,37 +291,19 @@ private object PokemonDetailsLayout {
 
     @Composable
     private fun rememberPokemonDetailsColors(): PokemonDetailsColors {
-        val pokemonTypeSurfaceColor = PokemonTypesTheme.colorScheme.surface
-        val hueIndex = mapTypeToCuratedAnalogousHue(PokemonTypesTheme.colorScheme.type)
-        val analogousSurfaceColor =
-            remember(pokemonTypeSurfaceColor) {
-                calculateAnalogousColors(pokemonTypeSurfaceColor, ANALOGOUS_HUE_OFFSET_DEGREES)[
-                    hueIndex]
+        val isDark = LocalPokemonTypeThemeCache.current?.isDark ?: isSystemInDarkTheme()
+        val meshCache = remember(isDark) { PokemonDetailsMeshCache() }
+        val colorScheme = PokemonTypesTheme.colorScheme
+        val mesh =
+            remember(colorScheme.surface, colorScheme.primary, colorScheme.type, meshCache) {
+                meshCache.meshFor(
+                    surfaceColor = colorScheme.surface,
+                    primaryColor = colorScheme.primary,
+                    type = colorScheme.type,
+                )
             }
-        val gradient =
-            listOf(
-                listOf(
-                    Offset(0f, 0f) to analogousSurfaceColor,
-                    Offset(GRADIENT_FIRST_THIRD, 0f) to analogousSurfaceColor,
-                    Offset(GRADIENT_SECOND_THIRD, 0f) to analogousSurfaceColor,
-                    Offset(1f, 0f) to analogousSurfaceColor,
-                ),
-                listOf(
-                    Offset(0f, GRADIENT_LOWER_ROW_Y) to pokemonTypeSurfaceColor,
-                    Offset(GRADIENT_INNER_LEFT_X, GRADIENT_INNER_LEFT_Y) to pokemonTypeSurfaceColor,
-                    Offset(GRADIENT_INNER_RIGHT_X, GRADIENT_LOWER_ROW_Y) to pokemonTypeSurfaceColor,
-                    Offset(1f, GRADIENT_MIDDLE_Y) to pokemonTypeSurfaceColor,
-                ),
-                listOf(
-                    Offset(0f, 1f) to PokemonTypesTheme.colorScheme.primary,
-                    Offset(GRADIENT_FIRST_THIRD, 1f) to PokemonTypesTheme.colorScheme.primary,
-                    Offset(GRADIENT_FINAL_SECOND_THIRD, 1f) to
-                        PokemonTypesTheme.colorScheme.primary,
-                    Offset(1f, 1f) to PokemonTypesTheme.colorScheme.primary,
-                ),
-            )
 
-        return PokemonDetailsColors(typeSurface = pokemonTypeSurfaceColor, gradient = gradient)
+        return PokemonDetailsColors(typeSurface = colorScheme.surface, mesh = mesh)
     }
 
     @Composable
@@ -342,7 +315,7 @@ private object PokemonDetailsLayout {
         colors: PokemonDetailsColors,
     ) {
         Surface(
-            modifier = Modifier.meshGradient(points = colors.gradient),
+            modifier = Modifier.meshGradient(points = colors.mesh),
             color = Color.Transparent,
         ) {
             Box(Modifier.fillMaxSize()) {

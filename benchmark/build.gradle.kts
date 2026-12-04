@@ -1,4 +1,4 @@
-plugins { alias(libs.plugins.androidTest) }
+@Suppress("DSL_SCOPE_VIOLATION") plugins { alias(libs.plugins.androidTest) }
 
 android {
     namespace = "des.c5inco.pokedexer.benchmark"
@@ -8,8 +8,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
-    kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
     defaultConfig {
         minSdk = 28
@@ -44,6 +42,8 @@ android {
     targetProjectPath = ":app"
     experimentalProperties["android.experimental.self-instrumenting"] = true
 }
+
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 dependencies {
     implementation(libs.androidx.junit)

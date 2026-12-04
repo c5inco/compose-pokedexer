@@ -1,7 +1,6 @@
 package des.c5inco.pokedexer.shared.data.moves
 
 import com.apollographql.apollo.ApolloClient
-import com.apollographql.apollo.exception.ApolloGraphQLException
 import com.apollographql.apollo.exception.DefaultApolloException
 import des.c5inco.pokedexer.shared.PokemonOriginalMovesQuery
 import des.c5inco.pokedexer.shared.data.Result
@@ -24,9 +23,10 @@ class RemoteMovesRepository(
         withContext(Dispatchers.IO) {
             println("Loading moves from network...")
             val response = apolloClient.query(PokemonOriginalMovesQuery()).execute()
+            response.exception?.let { throw it }
 
             if (response.hasErrors()) {
-                throw ApolloGraphQLException(response.errors.orEmpty())
+                throw DefaultApolloException("The response has errors: ${response.errors}")
             }
 
             val data =

@@ -9,8 +9,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -60,6 +63,7 @@ fun PokedexerApp(viewModel: RootViewModel = metroViewModel()) {
                 (context.applicationContext as Application).appGraph.gifImageLoader
         ) {
             NavDisplay(
+                modifier = Modifier.semantics { testTagsAsResourceId = true },
                 backStack = backStack,
                 onBack = { backStack.popNestedDestination() },
                 transitionSpec = {
