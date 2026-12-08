@@ -250,9 +250,13 @@ install_build_brief
 echo "[2/7] Installing Android CLI skills for Amp..."
 # The user explicitly prefers the latest official Android skill catalog.
 "$ANDROID_CLI" --no-metrics skills add --all --agent=amp >/dev/null
-# Each skill is a blank-line-separated block whose first word is its name; the
-# following lines wrap its description.
-mapfile -t android_skills < <("$ANDROID_CLI" --no-metrics skills list | awk 'BEGIN { RS = "" } { print $1 }')
+# Each skill is a blank-line-separated block whose first line is its ID, followed
+# by its description and install state. Progress output such as "Downloading
+# skills... [....]" can precede the first ID in the same block, so take the first
+# line of each block that is a bare skill ID and skip blocks without one.
+mapfile -t android_skills < <("$ANDROID_CLI" --no-metrics skills list | tr '\r' '\n' |
+    awk 'BEGIN { RS = ""; FS = "\n" }
+        { for (i = 1; i <= NF; i++) if ($i ~ /^[a-z0-9][a-z0-9._-]*$/) { print $i; next } }')
 ((${#android_skills[@]} > 0))
 for skill in "${android_skills[@]}"; do
     if [[ ! -f "$ANDROID_SKILLS_ROOT/$skill/SKILL.md" ]]; then
